@@ -1,6 +1,8 @@
 import cv2
 import numpy as np
 
+from vs_common.features import match_features
+
 # --- POSE ESTIMATION EINES FLACHEN OBJEKTS ---
 # Pro Bild: SIFT-Features -> Matching mit der Referenz -> 2D-3D-Korrespondenzen ->
 # solvePnPRansac -> Verfeinerung mit LM -> Qualitätsprüfung
@@ -9,7 +11,6 @@ import numpy as np
 # P_kamera = R * P_objekt + t, Einheit wie die Objektpunkte (mm).
 
 # --- PARAMETER ---
-distance_threshold = 200.0    # maximale Deskriptordistanz eines Matches
 iterations_count = 100        # RANSAC
 reprojection_error = 3.0      # maximaler Fehler eines Inliers [Pixel]
 confidence = 0.99             # RANSAC
@@ -21,14 +22,6 @@ criteria_lm = (
     30,
     1e-6
 )
-
-
-def create_matcher():
-    """Brute-Force-Matcher mit euklidischer Distanz und gegenseitiger Prüfung."""
-    return cv2.BFMatcher(
-        cv2.NORM_L2,
-        crossCheck=True
-    )
 
 
 def mean_reprojection_error(
@@ -64,7 +57,7 @@ def estimate_pose(image, reference, sift, matcher, camera_matrix, dist_coeffs):
     :param image: Kamerabild (BGR)
     :param reference: Rückgabe von reference.create_reference
     :param sift: dasselbe SIFT-Objekt wie für die Referenz
-    :param matcher: Rückgabe von create_matcher
+    :param matcher: Rückgabe von features.create_matcher
     :param camera_matrix: Kameramatrix K
     :param dist_coeffs: Verzeichnungskoeffizienten
     :return: dict mit
@@ -89,37 +82,14 @@ def estimate_pose(image, reference, sift, matcher, camera_matrix, dist_coeffs):
         "inlier_indices": None
     }
 
-    gray = cv2.cvtColor(
-        image,
-        cv2.COLOR_BGR2GRAY
-    )
-
-    # --- FEATURES UND MATCHING ---
-    keypoints_scene, descriptors_scene = sift.detectAndCompute(
-        gray,
-        None
-    )
+    # --- FEATURES UND MATCHING (features.py) ---
+    keypoints_scene, matches = match_features(image, reference, sift, matcher)
 
     result["keypoints_scene"] = keypoints_scene
 
-    if descriptors_scene is None:
+    if matches is None:
         result["reason"] = "keine Merkmale im Bild"
         return result
-
-    matches = matcher.match(
-        reference["descriptors"],
-        descriptors_scene
-    )
-
-    matches = sorted(
-        matches,
-        key=lambda match: match.distance
-    )
-
-    matches = [
-        match for match in matches
-        if match.distance < distance_threshold
-    ]
 
     result["matches"] = matches
     result["num_matches"] = len(matches)

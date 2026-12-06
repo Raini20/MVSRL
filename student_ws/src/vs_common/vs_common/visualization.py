@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from vs_pbvs.reference import object_height_mm, object_width_mm
+from vs_common.reference import object_height_mm, object_width_mm
 
 # --- VISUALISIERUNG ---
 # Zeichnet pro Frame den Istzustand, den Sollzustand und die berechnete Bewegung ins Bild.

@@ -1,6 +1,6 @@
 """Prüft den Sollzustand aus dem Referenzbild (ohne Simulation).
 
-    cd /ws/student/src/vs_pbvs && python3 -m pytest test/test_reference.py
+    cd /ws/student/src/vs_common && python3 -m pytest test/test_reference.py
 
 Erwartung: genug eindeutige SIFT-Merkmale auf der Tafel, 3D-Punkte innerhalb
 der Tafel (200 x 150 mm) und eine Referenzpose mit der Kamera ca. 300 mm
@@ -12,8 +12,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from vs_pbvs.pose_estimation import create_matcher, estimate_pose
-from vs_pbvs.reference import create_reference, load_or_click_corners
+from vs_common.features import create_matcher, create_sift
+from vs_common.pose_estimation import estimate_pose
+from vs_common.reference import create_reference, load_or_click_corners
 
 CONFIG = Path(__file__).resolve().parent.parent / "config"
 K = np.array([[554.25, 0.0, 320.0], [0.0, 554.25, 240.0], [0.0, 0.0, 1.0]])  # /camera/camera_info
@@ -23,7 +24,7 @@ D = np.zeros(5)
 def build_reference():
     image = cv2.imread(str(CONFIG / "feature_reference.png"))
     corners = load_or_click_corners(image, CONFIG / "feature_corners.yaml")
-    sift = cv2.SIFT_create()
+    sift = create_sift()
     return image, sift, create_reference(image, corners, K, D, sift)
 
 

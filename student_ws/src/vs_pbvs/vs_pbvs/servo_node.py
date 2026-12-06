@@ -27,15 +27,16 @@ from rclpy.parameter import Parameter
 from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import Float64MultiArray
 
-from vs_pbvs.pose_estimation import create_matcher, estimate_pose
-from vs_pbvs.reference import create_reference, load_or_click_corners
-from vs_pbvs.visualization import draw_features
+from vs_common.features import create_matcher, create_sift
+from vs_common.pose_estimation import estimate_pose
+from vs_common.reference import create_reference, load_or_click_corners
+from vs_common.visualization import draw_features
 
 JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
           "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]  # order of the velocity command
 
 SNAPSHOT_DIR = "/root/vs_data/snapshots"  # = data/snapshots im Repo
-CONFIG_DIR = os.path.join(get_package_share_directory("vs_pbvs"), "config")
+CONFIG_DIR = os.path.join(get_package_share_directory("vs_common"), "config")
 
 
 class Servo(Node):
@@ -51,7 +52,7 @@ class Servo(Node):
         self.first_image_logged = False
 
         # SIFT und Matcher: dieselben Objekte für Referenz- und Kamerabilder
-        self.sift = cv2.SIFT_create()
+        self.sift = create_sift()
         self.matcher = create_matcher()
         self.reference = None
         self.last_log_time = 0.0
