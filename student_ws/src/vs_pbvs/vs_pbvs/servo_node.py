@@ -1,12 +1,22 @@
 """ROS-2-Node für das positionsbasierte Visual Servoing (PBVS).
 
-Aktueller Stand: Der Node erkennt die Tafel in jedem Kamerabild (SIFT,
-Matching gegen das Referenzbild, PnP aus Hausübung 3) und veröffentlicht ein
-Kontrollbild mit den markierten Merkmalen auf /servo/debug_image. Es werden
-noch keine Geschwindigkeiten gesendet.
+Regelkreis pro Kamerabild:
+    Bild -> SIFT + Matching -> Pose cTo (PnP) -> Posefehler gegenüber der Sollpose
+    -> v_c (PBVS-Regelgesetz) -> q̇ (Jacobi-Matrix bis zur Kamera) -> Sicherheitsprüfung
+    -> /forward_velocity_controller/commands
 
+Die Sollpose wird einmal aus dem Referenzbild geschätzt (gleiche Pose-Schätzung wie
+für die Kamerabilder). Die Ground Truth der Simulation wird nicht verwendet.
+
+    ros2 run vs_sim go_to_start --target feature --start 1
     ros2 run vs_pbvs servo_node
+    ros2 run vs_pbvs servo_node --ros-args -p gain:=0.5 -p dry_run:=true
     ros2 run rqt_image_view rqt_image_view /servo/debug_image
+    ros2 topic echo /servo/status
+
+Zustände (/servo/status): SERVOING -> CONVERGED, oder Abbruch mit STOPPED_LOST
+(Tafel zu lange nicht erkannt) bzw. STOPPED_SAFETY (Gelenkgrenze, Singularität).
+Nach einem Stopp bleibt der Roboter stehen, für einen neuen Durchlauf den Node neu starten.
 
 Mit dem Parameter save_image wird das nächste Kamerabild als PNG gespeichert:
 
@@ -16,6 +26,7 @@ Mit dem Parameter save_image wird das nächste Kamerabild als PNG gespeichert:
 
 import os
 import time
+from collections import deque
 
 import cv2
 import numpy as np
@@ -24,19 +35,25 @@ from ament_index_python.packages import get_package_share_directory
 from cv_bridge import CvBridge
 from rclpy.node import Node
 from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import CameraInfo, Image, JointState
-from std_msgs.msg import Float64MultiArray
+from std_msgs.msg import Float64MultiArray, String
 
 from vs_common.features import create_matcher, create_sift
 from vs_common.pose_estimation import estimate_pose
 from vs_common.reference import create_reference, load_or_click_corners
-from vs_common.visualization import draw_features
+from vs_common.robot import camera_to_joint_velocity, joint_limit_violation, scale_to_limit
+from vs_common.visualization import draw_features, draw_state
+from vs_pbvs.servoing import camera_pose_in_object, compute_velocity, pose_error
+from vs_sim.kinematics import Chain
 
 JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
           "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]  # order of the velocity command
 
 SNAPSHOT_DIR = "/root/vs_data/snapshots"  # = data/snapshots im Repo
 CONFIG_DIR = os.path.join(get_package_share_directory("vs_common"), "config")
+
+ZERO = np.zeros(6)
 
 
 class Servo(Node):
@@ -45,25 +62,78 @@ class Servo(Node):
         self.declare_parameter("save_image", False)
         self.declare_parameter("snapshot_name", "")
 
+        # --- REGLER ---
+        self.declare_parameter("gain", 0.3)               # Verstärkung λ in 1/s
+        self.declare_parameter("max_linear_speed", 0.05)  # |v| in m/s
+        self.declare_parameter("max_angular_speed", 0.3)  # |ω| in rad/s
+        self.declare_parameter("max_joint_speed", 0.5)    # max |q̇_i| in rad/s
+        self.declare_parameter("dry_run", False)          # True: nichts an den Roboter senden
+
+        # --- SICHERHEIT ---
+        self.declare_parameter("lost_timeout", 1.0)        # s ohne Pose bis zum Abbruch
+        self.declare_parameter("image_timeout", 1.0)       # s ohne Kamerabild -> q̇ = 0
+        self.declare_parameter("joint_limit_margin", 0.1)  # rad Abstand zur Gelenkgrenze
+        self.declare_parameter("sigma_min_stop", 0.02)     # Singularität: kleinster Singulärwert
+
+        # --- KONVERGENZ ---
+        self.declare_parameter("tol_translation", 2.0)     # mm
+        self.declare_parameter("tol_rotation_deg", 0.5)    # Grad
+        self.declare_parameter("settle_frames", 10)        # Mittelwert über so viele Bilder
+
         self.bridge = CvBridge()
         self.K = None
         self.D = None
         self.q = None
+        self.chain = None
         self.first_image_logged = False
 
         # SIFT und Matcher: dieselben Objekte für Referenz- und Kamerabilder
         self.sift = create_sift()
         self.matcher = create_matcher()
         self.reference = None
-        self.last_log_time = 0.0
+        self.R_target = None  # Sollpose der Kamera im Objekt-KS (aus dem Referenzbild)
+        self.t_target = None  # in mm
 
+        self.state = "WAITING"
+        self.frame_index = 0
+        self.last_log_time = 0.0
+        self.last_image_wall = None   # Wanduhr: erkennt auch eine angehaltene Simulation
+        self.lost_since = None        # Simulationszeit, seit der keine Pose mehr vorliegt
+        self.recent_errors = deque(maxlen=self.get_parameter("settle_frames").value)
+
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(String, "/robot_description", self.on_urdf, latched)
         self.create_subscription(Image, "/camera/image_raw", self.on_image, 1)
         self.create_subscription(CameraInfo, "/camera/camera_info", self.on_info, 1)
         self.create_subscription(JointState, "/joint_states", self.on_js, 10)
         self.cmd = self.create_publisher(Float64MultiArray,
                                          "/forward_velocity_controller/commands", 10)
         self.debug_pub = self.create_publisher(Image, "/servo/debug_image", 1)
+        self.status_pub = self.create_publisher(String, "/servo/status", latched)
+        self.create_timer(0.1, self.watchdog)
 
+    # ------------------------------------------------------------------ Hilfsfunktionen
+    def send(self, qd):
+        """Gelenkgeschwindigkeiten senden (im Trockenlauf immer null)."""
+        if self.get_parameter("dry_run").value:
+            qd = ZERO
+        self.cmd.publish(Float64MultiArray(data=[float(v) for v in qd]))
+
+    def set_state(self, state, reason=""):
+        if state == self.state:
+            return
+        self.state = state
+        text = f"{state}: {reason}" if reason else state
+        self.status_pub.publish(String(data=text))
+        if state.startswith("STOPPED"):
+            self.get_logger().warn(text)
+        else:
+            self.get_logger().info(text)
+
+    def stopped(self):
+        return self.state == "CONVERGED" or self.state.startswith("STOPPED")
+
+    # ------------------------------------------------------------------ Referenz
     def load_reference(self):
         """Referenzmerkmale aus dem Referenzbild der Tafel (einmal, sobald K bekannt ist)."""
         image = cv2.imread(os.path.join(CONFIG_DIR, "feature_reference.png"))
@@ -72,10 +142,25 @@ class Servo(Node):
         self.get_logger().info(
             f"Referenz geladen: {len(self.reference['keypoints'])} Merkmale auf der Tafel")
 
-    def on_image(self, msg):
-        if self.K is None or self.q is None:
-            return  # noch keine Intrinsik oder Gelenkwinkel
+        # --- SOLLPOSE ---
+        # Dieselbe Pose-Schätzung wie für die Kamerabilder, angewendet auf das Referenzbild.
+        # Die Ground Truth der Simulation wird dafür nicht verwendet.
+        target = estimate_pose(image, self.reference, self.sift, self.matcher, self.K, self.D)
+        if not target["reliable"]:
+            self.get_logger().error(f"Keine Sollpose aus dem Referenzbild ({target['reason']})")
+            return
 
+        R, _ = cv2.Rodrigues(target["rvec"])
+        self.R_target, self.t_target = camera_pose_in_object(R, target["tvec"].ravel())
+        self.get_logger().info(
+            f"Sollpose: Kamera bei {np.round(self.t_target, 1).tolist()} mm im Tafel-KS")
+
+    # ------------------------------------------------------------------ Regelschritt
+    def on_image(self, msg):
+        if self.K is None or self.q is None or self.chain is None:
+            return  # noch keine Intrinsik, Gelenkwinkel oder Kinematik
+
+        self.last_image_wall = time.monotonic()
         image = self.bridge.imgmsg_to_cv2(msg, "bgr8")
 
         if not self.first_image_logged:
@@ -88,21 +173,112 @@ class Servo(Node):
         if self.get_parameter("save_image").value:
             self.save_snapshot(image, msg.header.stamp)
 
-        # --- MERKMALE ERKENNEN UND MARKIEREN ---
+        if self.R_target is None:
+            return  # keine Sollpose
+
+        if self.stopped():
+            self.send(ZERO)  # Controller hält sonst den letzten Befehl
+            return
+
+        if self.state == "WAITING":
+            mode = "Trockenlauf, sendet nichts" if self.get_parameter("dry_run").value else "Regelung aktiv"
+            self.set_state("SERVOING", mode)
+
+        now = self.get_clock().now().nanoseconds * 1e-9
+
+        # --- ISTPOSE SCHÄTZEN ---
         start = time.monotonic()
         pose = estimate_pose(image, self.reference, self.sift, self.matcher, self.K, self.D)
         duration_ms = (time.monotonic() - start) * 1000.0
+        self.frame_index += 1
 
-        overlay = draw_features(image, pose, self.reference, self.K, self.D)
+        # --- KEINE POSE: ANHALTEN, NACH lost_timeout ABBRECHEN ---
+        if not pose["reliable"]:
+            self.send(ZERO)
+            self.recent_errors.clear()
+            if self.lost_since is None:
+                self.lost_since = now
+            elif now - self.lost_since > self.get_parameter("lost_timeout").value:
+                self.set_state("STOPPED_LOST", f"Tafel nicht erkannt ({pose['reason']})")
+            overlay = draw_features(image, pose, self.reference, self.K, self.D)
+            self.debug_pub.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8", header=msg.header))
+            self.log(pose, duration_ms)
+            return
+        self.lost_since = None
+
+        # --- REGELFEHLER UND KAMERAGESCHWINDIGKEIT (PBVS) ---
+        R, _ = cv2.Rodrigues(pose["rvec"])
+        R_wc, t_wc = camera_pose_in_object(R, pose["tvec"].ravel())
+        translation_error, rotation_error = pose_error(R_wc, t_wc, self.R_target, self.t_target)
+        v_c = compute_velocity(R_wc, translation_error, rotation_error,
+                               self.get_parameter("gain").value,
+                               self.get_parameter("max_linear_speed").value,
+                               self.get_parameter("max_angular_speed").value)
+
+        # --- KAMERAGESCHWINDIGKEIT -> GELENKGESCHWINDIGKEITEN ---
+        qd, sigma_min = camera_to_joint_velocity(self.chain, self.q, v_c)
+        qd = scale_to_limit(qd, self.get_parameter("max_joint_speed").value)
+
+        overlay = draw_state(image, pose, self.reference, self.K, self.D,
+                             translation_error, rotation_error, v_c, self.frame_index)
         self.debug_pub.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8", header=msg.header))
 
-        # höchstens einmal pro Sekunde ins Terminal schreiben
-        if time.monotonic() - self.last_log_time > 1.0:
-            self.last_log_time = time.monotonic()
-            status = "Pose ok" if pose["reliable"] else f"keine Pose ({pose['reason']})"
-            self.get_logger().info(f"Matches {pose['num_matches']}, Inlier {pose['num_inliers']}, "
-                                   f"{status}, {duration_ms:.0f} ms")
+        # --- SICHERHEIT ---
+        joint = joint_limit_violation(self.chain, self.q, qd,
+                                      self.get_parameter("joint_limit_margin").value)
+        if joint is not None:
+            self.send(ZERO)
+            self.set_state("STOPPED_SAFETY", f"Gelenkgrenze {joint}")
+            return
+        if sigma_min < self.get_parameter("sigma_min_stop").value:
+            self.send(ZERO)
+            self.set_state("STOPPED_SAFETY", f"Singularität (sigma_min = {sigma_min:.3f})")
+            return
 
+        # --- KONVERGENZ: MITTLERER FEHLER ÜBER settle_frames BILDER ---
+        self.recent_errors.append((np.linalg.norm(translation_error),
+                                   np.degrees(np.linalg.norm(rotation_error))))
+        if len(self.recent_errors) == self.recent_errors.maxlen:
+            mean_t, mean_r = np.mean(self.recent_errors, axis=0)
+            if (mean_t < self.get_parameter("tol_translation").value
+                    and mean_r < self.get_parameter("tol_rotation_deg").value):
+                self.send(ZERO)
+                self.set_state("CONVERGED", f"Sollpose erreicht ({mean_t:.1f} mm, {mean_r:.2f} Grad)")
+                return
+
+        self.send(qd)
+        self.log(pose, duration_ms, translation_error, rotation_error, v_c, qd, sigma_min)
+
+    def watchdog(self):
+        """Kommen keine Kamerabilder mehr, sofort anhalten."""
+        if self.last_image_wall is None or self.state != "SERVOING":
+            return
+        if time.monotonic() - self.last_image_wall > self.get_parameter("image_timeout").value:
+            self.send(ZERO)
+            if time.monotonic() - self.last_log_time > 1.0:
+                self.last_log_time = time.monotonic()
+                self.get_logger().warn("Keine Kamerabilder, q̇ = 0")
+
+    def log(self, pose, duration_ms, translation_error=None, rotation_error=None,
+            v_c=None, qd=None, sigma_min=None):
+        """Höchstens einmal pro Sekunde ins Terminal schreiben."""
+        if time.monotonic() - self.last_log_time < 1.0:
+            return
+        self.last_log_time = time.monotonic()
+        self.get_logger().info(f"Matches {pose['num_matches']}, Inlier {pose['num_inliers']}, "
+                               f"{duration_ms:.0f} ms")
+        if not pose["reliable"]:
+            self.get_logger().info(f"  keine Pose ({pose['reason']}), q̇ = 0")
+            return
+        self.get_logger().info(
+            f"  |e_t| = {np.linalg.norm(translation_error):.1f} mm, "
+            f"|theta| = {np.degrees(np.linalg.norm(rotation_error)):.2f} Grad, "
+            f"sigma_min = {sigma_min:.3f}")
+        self.get_logger().info(
+            f"  v_c = {np.round(v_c[:3], 3).tolist()} m/s, w_c = {np.round(v_c[3:], 3).tolist()} rad/s")
+        self.get_logger().info(f"  q̇ = {np.round(qd, 3).tolist()} rad/s")
+
+    # ------------------------------------------------------------------ Eingänge
     def save_snapshot(self, image, stamp):
         """Speichert das Bild als PNG und setzt save_image wieder auf False."""
         name = self.get_parameter("snapshot_name").value or f"{stamp.sec}_{stamp.nanosec:09d}"
@@ -111,6 +287,15 @@ class Servo(Node):
         cv2.imwrite(path, image)
         self.get_logger().info(f"Bild gespeichert: {path}")
         self.set_parameters([Parameter("save_image", value=False)])
+
+    def on_urdf(self, msg):
+        if self.chain is None:
+            self.chain = Chain(msg.data, "world", "camera_optical_frame")
+            if self.chain.joint_names != JOINTS:
+                self.get_logger().error(f"Unerwartete Gelenkreihenfolge: {self.chain.joint_names}")
+                self.chain = None
+                return
+            self.get_logger().info("Kinematik bis camera_optical_frame aus /robot_description geladen")
 
     def on_info(self, msg):
         if self.K is None:
