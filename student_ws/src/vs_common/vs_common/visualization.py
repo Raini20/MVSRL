@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from vs_common.reference import object_height_mm, object_width_mm
+from vs_common.reference import project_board_corners
 
 # --- VISUALISIERUNG ---
 # Zeichnet pro Kamerabild den Istzustand, den Sollzustand und die berechnete Bewegung ins Bild.
@@ -19,15 +19,6 @@ color_desired = (255, 0, 255)      # magenta: Sollzustand
 color_arrow = (0, 0, 255)          # rot: Bewegung (vx, vy)
 color_invalid = (0, 0, 255)        # rot: Hinweis bei ungültigen Frames
 color_outlier = (0, 165, 255)      # orange: Matches, die RANSAC verworfen hat
-
-# Die vier Tafelecken in mm (Z = 0), gleiche Reihenfolge wie beim Anklicken:
-# oben links, oben rechts, unten rechts, unten links
-corners_3d = np.float32([
-    [0, 0, 0],
-    [object_width_mm, 0, 0],
-    [object_width_mm, object_height_mm, 0],
-    [0, object_height_mm, 0]
-])
 
 
 def put_text_lines(image, lines, origin=(10, 22), line_height=20, color=(255, 255, 255)):
@@ -85,15 +76,12 @@ def draw_state(
     cv2.polylines(image, [corners_desired.reshape(-1, 1, 2)], True, color_desired, 2)
 
     # --- ISTZUSTAND: UMRISS AUS DER GESCHÄTZTEN POSE ---
-    projected, _ = cv2.projectPoints(
-        corners_3d,
+    corners_current = project_board_corners(
         pose["rvec"],
         pose["tvec"],
         camera_matrix,
         dist_coeffs
-    )
-
-    corners_current = projected.reshape(-1, 2).astype(np.int32)
+    ).astype(np.int32)
 
     cv2.polylines(image, [corners_current.reshape(-1, 1, 2)], True, color_current, 2)
 
@@ -169,9 +157,8 @@ def draw_features(frame, pose, reference, camera_matrix, dist_coeffs):
              f"Inlier {pose['num_inliers']}"]
 
     if pose["reliable"]:
-        projected, _ = cv2.projectPoints(corners_3d, pose["rvec"], pose["tvec"],
-                                         camera_matrix, dist_coeffs)
-        corners_current = projected.reshape(-1, 1, 2).astype(np.int32)
+        corners_current = project_board_corners(pose["rvec"], pose["tvec"], camera_matrix,
+                                                dist_coeffs).reshape(-1, 1, 2).astype(np.int32)
         cv2.polylines(image, [corners_current], True, color_current, 2)
         cv2.drawFrameAxes(image, camera_matrix, dist_coeffs, pose["rvec"], pose["tvec"],
                           axis_length_mm, 2)

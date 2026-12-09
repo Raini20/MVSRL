@@ -15,6 +15,7 @@ für die Kamerabilder). Die Ground Truth der Simulation wird nicht verwendet.
     ros2 run vs_pbvs servo_node --ros-args -p autostart:=true -p gain:=0.5
     ros2 run rqt_image_view rqt_image_view /pbvs/debug_image
     ros2 topic echo /pbvs/status
+    ros2 topic echo /pbvs/state       # Werte pro Bild für die Aufzeichnung (vs_common/state.py)
 
 Zustände (/pbvs/status):
     WAITING   Referenz bzw. Sollpose noch nicht geladen
@@ -50,8 +51,10 @@ from std_srvs.srv import SetBool
 
 from vs_common.features import create_matcher, create_sift
 from vs_common.pose_estimation import estimate_pose
-from vs_common.reference import create_reference, load_or_click_corners, save_reference_images
+from vs_common.reference import (create_reference, load_or_click_corners, project_board_corners,
+                                 save_reference_images)
 from vs_common.robot import camera_to_joint_velocity, joint_limit_violation, scale_to_limit
+from vs_common.state import corners_to_fields, make_state_msg
 from vs_common.visualization import draw_features, draw_state
 from vs_pbvs.servoing import camera_pose_in_object, compute_velocity, pose_error
 from vs_sim.kinematics import Chain
@@ -120,6 +123,7 @@ class Servo(Node):
                                          "/forward_velocity_controller/commands", 10)
         self.debug_pub = self.create_publisher(Image, "/pbvs/debug_image", 1)
         self.status_pub = self.create_publisher(String, "/pbvs/status", latched)
+        self.state_pub = self.create_publisher(Float64MultiArray, "/pbvs/state", 10)
         self.create_service(SetBool, "/pbvs/enable", self.on_enable)
         self.create_timer(0.1, self.watchdog)
 
@@ -143,6 +147,18 @@ class Servo(Node):
 
     def stopped(self):
         return self.state == "CONVERGED" or self.state.startswith("STOPPED")
+
+    @staticmethod
+    def stop_fields():
+        """Stellgrößen für /pbvs/state, wenn q̇ = 0 gesendet wird."""
+        fields = {name: 0.0 for name in ["vx", "vy", "vz", "wx", "wy", "wz"]}
+        fields.update({f"qd{i}": 0.0 for i in range(1, 7)})
+        return fields
+
+    def publish_state(self, row):
+        """Werte dieses Bilds auf /pbvs/state, mit dem Zustand nach dem Regelschritt."""
+        row["state"] = self.state
+        self.state_pub.publish(make_state_msg(row))
 
     # ------------------------------------------------------------------ Durchläufe
     def reset_run(self):
@@ -241,6 +257,14 @@ class Servo(Node):
         duration_ms = (time.monotonic() - start) * 1000.0
         self.frame_index += 1
 
+        # Werte für /pbvs/state, werden unten ergänzt (Zeit = Zeitstempel des Bilds)
+        row = {"t": msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9,
+               "pose_valid": float(pose["reliable"]),
+               "num_matches": pose["num_matches"], "num_inliers": pose["num_inliers"],
+               "compute_ms": duration_ms}
+        row.update(corners_to_fields(self.reference["corners_px"], "_des"))
+        row.update(self.stop_fields())
+
         # --- KEINE POSE: ANHALTEN, NACH lost_timeout ABBRECHEN ---
         if not pose["reliable"]:
             self.send(ZERO)
@@ -251,6 +275,7 @@ class Servo(Node):
                 self.set_state("STOPPED_LOST", f"Tafel nicht erkannt ({pose['reason']})")
             overlay = draw_features(image, pose, self.reference, self.K, self.D)
             self.debug_pub.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8", header=msg.header))
+            self.publish_state(row)
             self.log(pose, duration_ms)
             return
         self.lost_since = None
@@ -268,6 +293,14 @@ class Servo(Node):
         qd, sigma_min = camera_to_joint_velocity(self.chain, self.q, v_c)
         qd = scale_to_limit(qd, self.get_parameter("max_joint_speed").value)
 
+        corners = project_board_corners(pose["rvec"], pose["tvec"], self.K, self.D)
+        row.update(corners_to_fields(corners))
+        row["feature_error_px"] = float(np.mean(
+            np.linalg.norm(corners - self.reference["corners_px"], axis=1)))
+        row.update(dict(zip(["e_tx", "e_ty", "e_tz"], translation_error)))
+        row.update(dict(zip(["e_rx", "e_ry", "e_rz"], rotation_error)))
+        row["sigma_min"] = sigma_min
+
         overlay = draw_state(image, pose, self.reference, self.K, self.D,
                              translation_error, rotation_error, v_c, self.frame_index)
         self.debug_pub.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8", header=msg.header))
@@ -278,10 +311,12 @@ class Servo(Node):
         if joint is not None:
             self.send(ZERO)
             self.set_state("STOPPED_SAFETY", f"Gelenkgrenze {joint}")
+            self.publish_state(row)
             return
         if sigma_min < self.get_parameter("sigma_min_stop").value:
             self.send(ZERO)
             self.set_state("STOPPED_SAFETY", f"Singularität (sigma_min = {sigma_min:.3f})")
+            self.publish_state(row)
             return
 
         # --- KONVERGENZ: MITTLERER FEHLER ÜBER settle_frames BILDER ---
@@ -293,9 +328,13 @@ class Servo(Node):
                     and mean_r < self.get_parameter("tol_rotation_deg").value):
                 self.send(ZERO)
                 self.set_state("CONVERGED", f"Sollpose erreicht ({mean_t:.1f} mm, {mean_r:.2f} Grad)")
+                self.publish_state(row)
                 return
 
         self.send(qd)
+        row.update(dict(zip(["vx", "vy", "vz", "wx", "wy", "wz"], v_c)))
+        row.update({f"qd{i + 1}": v for i, v in enumerate(qd)})
+        self.publish_state(row)
         self.log(pose, duration_ms, translation_error, rotation_error, v_c, qd, sigma_min)
 
     def watchdog(self):

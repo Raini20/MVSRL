@@ -19,6 +19,25 @@ object_height_mm = 150.0
 border_margin_px = 10            # Features näher am Rand enthalten Hintergrund
 min_descriptor_distance = 200.0  # Mindestabstand zum ähnlichsten anderen Feature
 
+# Die vier Tafelecken in mm (Z = 0), gleiche Reihenfolge wie beim Anklicken:
+# oben links, oben rechts, unten rechts, unten links
+board_corners_mm = np.float32([
+    [0, 0, 0],
+    [object_width_mm, 0, 0],
+    [object_width_mm, object_height_mm, 0],
+    [0, object_height_mm, 0]
+])
+
+
+def project_board_corners(rvec, tvec, camera_matrix, dist_coeffs):
+    """
+    Projiziert die vier Tafelecken mit der Pose cTo ins Bild.
+
+    :return: Ecken in Pixel (4 x 2), Reihenfolge wie board_corners_mm
+    """
+    projected, _ = cv2.projectPoints(board_corners_mm, rvec, tvec, camera_matrix, dist_coeffs)
+    return projected.reshape(-1, 2)
+
 
 def load_or_click_corners(image, corners_file):
     """

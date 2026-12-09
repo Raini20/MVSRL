@@ -51,6 +51,7 @@ ZIP entpacken, im Terminal in den entpackten Ordner wechseln und das Image bauen
 **2. Simulation starten** (im Container)
 
     ros2 launch vs_sim vs_sim.launch.py
+    # falls über Browser: ros2 launch vs_sim vs_sim.launch.py target:=feature gazebo_gui:=false
 
 **3. Zweites Terminal im selben Container** (für Referenz, Startpose und Regler)
 
@@ -77,6 +78,10 @@ ZIP entpacken, im Terminal in den entpackten Ordner wechseln und das Image bauen
     # Parameter z. B. -p gain:=0.5 -p dry_run:=true (Trockenlauf, sendet q̇ = 0)
 
 Die Regler starten gesperrt und senden dann nichts. So können beide gleichzeitig laufen, freigegeben wird immer nur einer. Nach einem Durchlauf (`CONVERGED` oder `STOPPED_*`) startet `enable true` einen neuen, ohne den Node neu zu starten.
+
+    # Einen Durchlauf ausführen und aufzeichnen (fährt die Startpose selbst an, Regler muss laufen)
+    ros2 run vs_common run_experiment --controller pbvs --start 3 --gain 0.3
+    # -> data/results/runs/pbvs_S3_combined_gain0.30.csv, Kamerabahn live in RViz auf /vs/trajectory
 
     # Evaluierung beider Regler auf allen Startkonfigurationen
     ros2 run vs_common <evaluierung></evaluierung>
@@ -141,7 +146,7 @@ Code in `vs_pbvs` (`servoing.py`, `servo_node.py`). Sollpose und Istpose werden 
 
 ## Evaluierung und Ergebnisse
 
-Beide Regler laufen auf denselben Startkonfigurationen S1–S8 mit denselben Abbruchkriterien. Verglichen werden Erfolg, Konvergenzzeit, Endfehler und der Verlauf des Fehlers. Als Fehlermaß dient `/ground_truth/pose_error`; die Ground-Truth-Topics werden **nicht** in der Regelung verwendet, sondern nur zur Auswertung. Pro Regler wird zusätzlich der Einfluss der Verstärkung auf Konvergenz und Bewegungsverhalten untersucht.
+Beide Regler laufen auf denselben Startkonfigurationen S1–S8 mit denselben Abbruchkriterien. Verglichen werden Erfolg, Konvergenzzeit, Endfehler und der Verlauf des Fehlers. Als Fehlermaß dient `/ground_truth/pose_error`; die Ground-Truth-Topics werden **nicht** in der Regelung verwendet, sondern nur zum Anfahren der Startposen und zur Auswertung (`vs_common/experiment.py`). Die Regler-Nodes abonnieren keine Ground-Truth-Topics, sie veröffentlichen ihre Werte pro Bild auf `/<regler>/state` (Format in `vs_common/state.py`). Pro Regler wird zusätzlich der Einfluss der Verstärkung auf Konvergenz und Bewegungsverhalten untersucht.
 
 <Beschreibung der Versuche, Verweis auf `results/`, Ergebnisse, Vergleich IBVS gegen PBVS, besondere Fälle wie S7 (170° Drehung um die optische Achse)>
 
