@@ -12,7 +12,7 @@ Wir setzen zwei klassische Regelgesetze um und vergleichen sie:
 
 - **IBVS** (bildbasiert, Rainhard Wipp): Der Regelfehler wird direkt im Bild definiert, die Interaktionsmatrix verwendet die Tiefe der Merkmale.
 - **PBVS** (positionsbasiert, Merle <Nachname></nachname>): Aus den Merkmalen wird die Kamerapose relativ zum Objekt geschätzt, der Regelfehler ist der Posenfehler.
-  Beide nutzen dieselbe Merkmalserkennung und Pose-Schätzung (SIFT-Merkmale, Matching mit Ratio-Test, Pose per PnP) auf dem Ziel `feature`. Basis dafür sind unsere eigenen Hausübungen 2 und 3. Der Vergleich erfolgt auf denselben Startkonfigurationen mit denselben Metriken.
+  Beide nutzen dieselbe Merkmalserkennung und Pose-Schätzung (SIFT-Merkmale, Brute-Force-Matching mit Cross-Check, Pose per PnP) auf dem Ziel `feature`. Basis dafür sind unsere eigenen Hausübungen 2 und 3. Der Vergleich erfolgt auf denselben Startkonfigurationen mit denselben Metriken.
 
 Die Simulationsumgebung (Ordner `vs_sim/`, Docker-Setup) stammt von der FH und ist unverändert übernommen. Ihre Dokumentation steht in [README_FH.md](README_FH.md). Unsere Lösung liegt in `student_ws/src/`.
 
@@ -69,14 +69,16 @@ ZIP entpacken, im Terminal in den entpackten Ordner wechseln und das Image bauen
     ros2 run vs_ibvs <knoten></knoten>
 
     # PBVS
-    ros2 run vs_pbvs <knoten></knoten>
+    ros2 run vs_pbvs servo_node
+    ros2 run vs_pbvs servo_node --ros-args -p gain:=0.5 -p dry_run:=true   # Parameter ändern, Trockenlauf
+    ros2 topic echo /servo/status                                         # SERVOING -> CONVERGED
 
     # Evaluierung beider Regler auf allen Startkonfigurationen
     ros2 run vs_common <evaluierung></evaluierung>
 
 **6. Kamerabild live ansehen**
 
-`vs_sim.launch.py` öffnet `rqt_image_view` mit `/camera/image_raw`. Das Debug-Bild der Regler (erkannte Merkmale, Sollpunkte, Fehler) lässt sich im selben Fenster über die Topic-Auswahl umschalten (`<Topic>`). Ein weiteres Fenster öffnet man im zweiten Terminal mit `ros2 run rqt_image_view rqt_image_view`. Unter Linux und WSL erscheint es als normales Fenster, unter Windows ohne WSLg und unter macOS im Browser (noVNC, siehe Schritt 1).
+`vs_sim.launch.py` öffnet `rqt_image_view` mit `/camera/image_raw`. Das Debug-Bild der Regler (erkannte Merkmale, Sollpunkte, Fehler) lässt sich im selben Fenster über die Topic-Auswahl umschalten (PBVS: `/servo/debug_image`). Ein weiteres Fenster öffnet man im zweiten Terminal mit `ros2 run rqt_image_view rqt_image_view`. Unter Linux und WSL erscheint es als normales Fenster, unter Windows ohne WSLg und unter macOS im Browser (noVNC, siehe Schritt 1).
 
 macOS (Apple Silicon): Funktionstest der Simulation ohne GUI mit `./run_headless_test.sh`.
 
@@ -98,7 +100,12 @@ macOS (Apple Silicon): Funktionstest der Simulation ohne GUI mit `./run_headless
 
 ### Merkmalsextraktion und Pose (gemeinsam)
 
-SIFT-Merkmale im Referenzbild (Kamerabild der Sollpose), Matching mit Ratio-Test, Pose per `solvePnPRansac` und Verfeinerung. Die 3D-Punkte der Referenzmerkmale folgen aus der bekannten Sollpose und der Zielebene. Ohne verlässliche Pose wird kein Befehl berechnet, die Kamera bleibt stehen. <Parameter und Begründung>
+Code in `vs_common`:
+
+- **Referenz** (`reference.py`): Das Referenzbild ist das Kamerabild in der Sollpose (`capture_reference --target feature`, 0,30 m senkrecht über der Tafel) und liegt in `vs_common/config/feature_reference.png`. Die vier Tafelecken wurden darin einmal angeklickt (`feature_corners.yaml`). Über die Homographie Ecken → Tafel (200 × 150 mm) erhält jedes SIFT-Merkmal auf der Tafel seine 3D-Koordinate (X, Y, 0).
+- **Merkmale** (`features.py`): SIFT im Kamerabild, Brute-Force-Matching (L2) mit Cross-Check, Deskriptordistanz < 200.
+- **Pose** (`pose_estimation.py`): 2D-3D-Korrespondenzen → `solvePnPRansac` (3 px) → Verfeinerung mit Levenberg-Marquardt. Unter 15 Inliern oder 40 % Inlier-Anteil gilt die Pose als unzuverlässig, dann wird q̇ = 0 gesendet.
+- **Roboter** (`robot.py`): Die Jacobi-Matrix der Kette `world → camera_optical_frame` (aus `/robot_description`) enthält die Hand-Auge-Transformation. q̇ = Jᵀ(JJᵀ + λ_d²I)⁻¹ V mit λ_d = 0,01.
 
 ### IBVS
 
@@ -106,11 +113,25 @@ Regelfehler `e = s − s*` in normierten Bildkoordinaten, Interaktionsmatrix `L`
 
 ### PBVS
 
-<Regelfehler aus der Kamerapose, Regelgesetz, Umrechnung in Gelenkgeschwindigkeiten, Begründung der Wahl, Verstärkung>
+Code in `vs_pbvs` (`servoing.py`, `servo_node.py`). Sollpose und Istpose werden mit derselben Pose-Schätzung bestimmt (Sollpose aus dem Referenzbild), die Ground Truth wird nicht verwendet.
+
+- Fehler: Kameraposition im Tafel-KS t* − t, Rotationsfehler θu aus R_wcᵀ R* (Kamera-KS)
+- Regelgesetz: v = λ · R_wcᵀ (t* − t), ω = λ · θu, die Kamera fährt auf einer Geraden zur Sollpose
+- Begrenzung: Übersteigt |v| oder |ω| die Grenze, wird der ganze Twist mit einem Faktor skaliert (Richtung bleibt erhalten), danach max |q̇_i|
+- Sicherheit: Tafel länger als `lost_timeout` nicht erkannt → `STOPPED_LOST`; Gelenk nahe der Grenze oder σ_min(J) < 0,02 → `STOPPED_SAFETY`; keine Kamerabilder → q̇ = 0
+- Konvergenz: mittlerer Fehler über 10 Bilder < 2 mm und < 0,5° → `CONVERGED`
 
 ### Gewählte Parameter
 
-<Parameter und Begründung>
+| Parameter (PBVS) | Wert | Begründung |
+|---|---|---|
+| `gain` λ | 0,3 1/s | <Begründung nach Evaluierung> |
+| `max_linear_speed` / `max_angular_speed` | 0,05 m/s / 0,3 rad/s | ruhige Bewegung, Tafel bleibt im Bild |
+| `max_joint_speed` | 0,5 rad/s | |
+| `joint_limit_margin` / `sigma_min_stop` | 0,1 rad / 0,02 | Sicherheitsabstand |
+| `tol_translation` / `tol_rotation_deg` / `settle_frames` | 2 mm / 0,5° / 10 | Einzelposen schwanken, daher Mittelwert |
+
+<IBVS-Parameter>
 
 ## Evaluierung und Ergebnisse
 
@@ -137,7 +158,7 @@ Rainhard Wipp, Merle <Nachname></nachname>
 Mindestanforderungen laut Angabe, Variante KL:
 
 - [ ] Extraktion der Bildmerkmale mit klassischen Bildverarbeitungsverfahren (`vs_common`)
-- [ ] Klassisches Visual-Servoing-Regelgesetz: IBVS (`vs_ibvs`, Rainhard) und PBVS (`vs_pbvs`, Merle)
+- [ ] Klassisches Visual-Servoing-Regelgesetz: IBVS (`vs_ibvs`, Rainhard) und PBVS (`vs_pbvs`, Merle; Regelkreis fertig, Evaluierung offen)
 - [ ] Begründung der gewählten Merkmale und des Regelansatzes
 - [ ] Untersuchung des Einflusses der Reglerparameter (z. B. Verstärkung) auf Konvergenz und Bewegungsverhalten, je Regler
 - [ ] Keine Deep-Learning- oder Foundation-Model-Verfahren für die Merkmalsextraktion
