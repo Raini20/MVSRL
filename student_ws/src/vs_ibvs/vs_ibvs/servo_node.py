@@ -40,6 +40,7 @@ from cv_bridge import CvBridge
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import Float64MultiArray, String
 from std_srvs.srv import SetBool
@@ -379,7 +380,8 @@ class Servo(Node):
 
 
 def main():
-    rclpy.init()
+    # Ohne den ROS-Signalhandler bleibt die Verbindung bei Strg+C offen, sodass q̇ = 0 noch ankommt
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
     node = Servo()
     try:
         rclpy.spin(node)
