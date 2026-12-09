@@ -9,19 +9,27 @@ Die Sollpose wird einmal aus dem Referenzbild geschätzt (gleiche Pose-Schätzun
 für die Kamerabilder). Die Ground Truth der Simulation wird nicht verwendet.
 
     ros2 run vs_sim go_to_start --target feature --start 1
-    ros2 run vs_pbvs servo_node
-    ros2 run vs_pbvs servo_node --ros-args -p gain:=0.5 -p dry_run:=true
-    ros2 run rqt_image_view rqt_image_view /servo/debug_image
-    ros2 topic echo /servo/status
+    ros2 run vs_pbvs servo_node                                   # startet gesperrt (IDLE)
+    ros2 service call /pbvs/enable std_srvs/srv/SetBool "{data: true}"   # Durchlauf starten
+    ros2 service call /pbvs/enable std_srvs/srv/SetBool "{data: false}"  # stoppen
+    ros2 run vs_pbvs servo_node --ros-args -p autostart:=true -p gain:=0.5
+    ros2 run rqt_image_view rqt_image_view /pbvs/debug_image
+    ros2 topic echo /pbvs/status
 
-Zustände (/servo/status): SERVOING -> CONVERGED, oder Abbruch mit STOPPED_LOST
-(Tafel zu lange nicht erkannt) bzw. STOPPED_SAFETY (Gelenkgrenze, Singularität).
-Nach einem Stopp bleibt der Roboter stehen, für einen neuen Durchlauf den Node neu starten.
+Zustände (/pbvs/status):
+    WAITING   Referenz bzw. Sollpose noch nicht geladen
+    IDLE      gesperrt, sendet nichts (ein anderer Regler darf den Roboter steuern)
+    SERVOING  Regelung aktiv
+    CONVERGED Sollpose erreicht, STOPPED_LOST Tafel zu lange nicht erkannt,
+              STOPPED_SAFETY Gelenkgrenze oder Singularität
+In den drei Endzuständen sendet der Node q̇ = 0, bis er mit enable false gesperrt oder mit
+enable true für einen neuen Durchlauf freigegeben wird. Es darf immer nur ein Regler
+freigegeben sein.
 
 Mit dem Parameter save_image wird das nächste Kamerabild als PNG gespeichert:
 
-    ros2 param set /servo snapshot_name S1    (optional, sonst Zeitstempel)
-    ros2 param set /servo save_image true
+    ros2 param set /pbvs snapshot_name S1    (optional, sonst Zeitstempel)
+    ros2 param set /pbvs save_image true
 """
 
 import os
@@ -38,10 +46,11 @@ from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import Float64MultiArray, String
+from std_srvs.srv import SetBool
 
 from vs_common.features import create_matcher, create_sift
 from vs_common.pose_estimation import estimate_pose
-from vs_common.reference import create_reference, load_or_click_corners
+from vs_common.reference import create_reference, load_or_click_corners, save_reference_images
 from vs_common.robot import camera_to_joint_velocity, joint_limit_violation, scale_to_limit
 from vs_common.visualization import draw_features, draw_state
 from vs_pbvs.servoing import camera_pose_in_object, compute_velocity, pose_error
@@ -50,7 +59,10 @@ from vs_sim.kinematics import Chain
 JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
           "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]  # order of the velocity command
 
-SNAPSHOT_DIR = "/root/vs_data/snapshots"  # = data/snapshots im Repo
+# data/ im Repo ist im Container als ~/vs_data eingebunden: was dort liegt, bleibt nach dem Container erhalten
+DATA_DIR = os.path.expanduser("~/vs_data")
+SNAPSHOT_DIR = os.path.join(DATA_DIR, "snapshots")
+REFERENCE_CHECK_DIR = os.path.join(DATA_DIR, "reference_check")
 CONFIG_DIR = os.path.join(get_package_share_directory("vs_common"), "config")
 
 ZERO = np.zeros(6)
@@ -58,7 +70,7 @@ ZERO = np.zeros(6)
 
 class Servo(Node):
     def __init__(self):
-        super().__init__("servo", parameter_overrides=[Parameter("use_sim_time", value=True)])
+        super().__init__("pbvs", parameter_overrides=[Parameter("use_sim_time", value=True)])
         self.declare_parameter("save_image", False)
         self.declare_parameter("snapshot_name", "")
 
@@ -68,6 +80,7 @@ class Servo(Node):
         self.declare_parameter("max_angular_speed", 0.3)  # |ω| in rad/s
         self.declare_parameter("max_joint_speed", 0.5)    # max |q̇_i| in rad/s
         self.declare_parameter("dry_run", False)          # True: nichts an den Roboter senden
+        self.declare_parameter("autostart", False)        # True: ohne /pbvs/enable sofort regeln
 
         # --- SICHERHEIT ---
         self.declare_parameter("lost_timeout", 1.0)        # s ohne Pose bis zum Abbruch
@@ -95,11 +108,8 @@ class Servo(Node):
         self.t_target = None  # in mm
 
         self.state = "WAITING"
-        self.frame_index = 0
         self.last_log_time = 0.0
-        self.last_image_wall = None   # Wanduhr: erkennt auch eine angehaltene Simulation
-        self.lost_since = None        # Simulationszeit, seit der keine Pose mehr vorliegt
-        self.recent_errors = deque(maxlen=self.get_parameter("settle_frames").value)
+        self.reset_run()
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(String, "/robot_description", self.on_urdf, latched)
@@ -108,8 +118,9 @@ class Servo(Node):
         self.create_subscription(JointState, "/joint_states", self.on_js, 10)
         self.cmd = self.create_publisher(Float64MultiArray,
                                          "/forward_velocity_controller/commands", 10)
-        self.debug_pub = self.create_publisher(Image, "/servo/debug_image", 1)
-        self.status_pub = self.create_publisher(String, "/servo/status", latched)
+        self.debug_pub = self.create_publisher(Image, "/pbvs/debug_image", 1)
+        self.status_pub = self.create_publisher(String, "/pbvs/status", latched)
+        self.create_service(SetBool, "/pbvs/enable", self.on_enable)
         self.create_timer(0.1, self.watchdog)
 
     # ------------------------------------------------------------------ Hilfsfunktionen
@@ -133,6 +144,41 @@ class Servo(Node):
     def stopped(self):
         return self.state == "CONVERGED" or self.state.startswith("STOPPED")
 
+    # ------------------------------------------------------------------ Durchläufe
+    def reset_run(self):
+        """Setzt alles zurück, was zu einem einzelnen Durchlauf gehört."""
+        self.frame_index = 0
+        self.last_image_wall = None   # Wanduhr: erkennt auch eine angehaltene Simulation
+        self.lost_since = None        # Simulationszeit, seit der keine Pose mehr vorliegt
+        # settle_frames wird bei jedem Durchlauf neu gelesen
+        self.recent_errors = deque(maxlen=self.get_parameter("settle_frames").value)
+
+    def start_run(self):
+        """Neuer Durchlauf aus der aktuellen Roboterpose."""
+        self.reset_run()
+        mode = "Trockenlauf, sendet nichts" if self.get_parameter("dry_run").value else "Regelung aktiv"
+        self.state = "IDLE"  # damit set_state den Wechsel auch nach einem Endzustand meldet
+        self.set_state("SERVOING", f"{mode}, gain = {self.get_parameter('gain').value}")
+
+    def on_enable(self, request, response):
+        """/pbvs/enable: true startet einen neuen Durchlauf, false stoppt und sperrt."""
+        if request.data:
+            if self.R_target is None:
+                response.success = False
+                response.message = "keine Sollpose (Referenz noch nicht geladen)"
+                return response
+            self.start_run()
+            response.success = True
+            response.message = "Durchlauf gestartet"
+        else:
+            if self.state != "IDLE":
+                self.send(ZERO)  # einmal anhalten, danach sendet der Node nichts mehr
+            if self.state != "WAITING":
+                self.set_state("IDLE", "gesperrt")
+            response.success = True
+            response.message = "gesperrt"
+        return response
+
     # ------------------------------------------------------------------ Referenz
     def load_reference(self):
         """Referenzmerkmale aus dem Referenzbild der Tafel (einmal, sobald K bekannt ist)."""
@@ -141,6 +187,8 @@ class Servo(Node):
         self.reference = create_reference(image, corners, self.K, self.D, self.sift)
         self.get_logger().info(
             f"Referenz geladen: {len(self.reference['keypoints'])} Merkmale auf der Tafel")
+        save_reference_images(image, self.reference, REFERENCE_CHECK_DIR)
+        self.get_logger().info(f"Kontrollbilder der Referenz in {REFERENCE_CHECK_DIR}")
 
         # --- SOLLPOSE ---
         # Dieselbe Pose-Schätzung wie für die Kamerabilder, angewendet auf das Referenzbild.
@@ -154,6 +202,11 @@ class Servo(Node):
         self.R_target, self.t_target = camera_pose_in_object(R, target["tvec"].ravel())
         self.get_logger().info(
             f"Sollpose: Kamera bei {np.round(self.t_target, 1).tolist()} mm im Tafel-KS")
+
+        if self.get_parameter("autostart").value:
+            self.start_run()
+        else:
+            self.set_state("IDLE", "bereit, Start mit /pbvs/enable")
 
     # ------------------------------------------------------------------ Regelschritt
     def on_image(self, msg):
@@ -173,16 +226,12 @@ class Servo(Node):
         if self.get_parameter("save_image").value:
             self.save_snapshot(image, msg.header.stamp)
 
-        if self.R_target is None:
-            return  # keine Sollpose
+        if self.state in ("WAITING", "IDLE"):
+            return  # keine Sollpose oder gesperrt: nichts senden, ein anderer Regler darf steuern
 
         if self.stopped():
             self.send(ZERO)  # Controller hält sonst den letzten Befehl
             return
-
-        if self.state == "WAITING":
-            mode = "Trockenlauf, sendet nichts" if self.get_parameter("dry_run").value else "Regelung aktiv"
-            self.set_state("SERVOING", mode)
 
         now = self.get_clock().now().nanoseconds * 1e-9
 
@@ -316,7 +365,8 @@ def main():
     except (KeyboardInterrupt, SystemExit):
         pass
     finally:
-        node.cmd.publish(Float64MultiArray(data=[0.0] * 6))
+        if node.state not in ("WAITING", "IDLE"):
+            node.cmd.publish(Float64MultiArray(data=[0.0] * 6))
         node.destroy_node()
         rclpy.try_shutdown()
 

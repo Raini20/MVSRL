@@ -86,7 +86,7 @@ def create_reference(image, corners_px, camera_matrix, dist_coeffs, sift):
     :param corners_px: vier Objektecken in Pixel (aus load_or_click_corners)
     :param camera_matrix: Kameramatrix K
     :param dist_coeffs: Verzeichnungskoeffizienten
-    :param sift: SIFT-Objekt, dasselbe wird später für die Videoframes verwendet
+    :param sift: SIFT-Objekt, dasselbe wird später für die Kamerabilder verwendet
     :return: dict mit
              keypoints      ausgewählte Merkmale (cv2.KeyPoint)
              descriptors    zugehörige Deskriptoren, Zeile i gehört zu keypoints[i]

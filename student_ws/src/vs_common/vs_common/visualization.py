@@ -4,7 +4,7 @@ import numpy as np
 from vs_common.reference import object_height_mm, object_width_mm
 
 # --- VISUALISIERUNG ---
-# Zeichnet pro Frame den Istzustand, den Sollzustand und die berechnete Bewegung ins Bild.
+# Zeichnet pro Kamerabild den Istzustand, den Sollzustand und die berechnete Bewegung ins Bild.
 # Text und Linien sind für das 640 x 480-Bild der Simulationskamera skaliert.
 
 
@@ -55,9 +55,9 @@ def draw_state(
     frame_index
 ):
     """
-    Zeichnet Merkmale, Ist- und Sollzustand sowie die berechnete Bewegung in einen Frame.
+    Zeichnet Merkmale, Ist- und Sollzustand sowie die berechnete Bewegung in ein Kamerabild.
 
-    :param frame: Videoframe (BGR), wird nicht verändert
+    :param frame: Kamerabild (BGR), wird nicht verändert
     :param pose: Rückgabe von estimate_pose (zuverlässige Pose)
     :param reference: Rückgabe von create_reference
     :param camera_matrix: Kameramatrix K
@@ -65,7 +65,7 @@ def draw_state(
     :param translation_error_world: Translationsfehler in mm
     :param rotation_error_camera: Rotationsfehler θu in rad
     :param velocity: v_c = (vx, vy, vz, ωx, ωy, ωz) in m/s und rad/s
-    :param frame_index: Framenummer im Video
+    :param frame_index: Bildnummer seit dem Start des Nodes
     :return: gezeichnetes Bild
     """
     image = frame.copy()
@@ -79,7 +79,7 @@ def draw_state(
         cv2.circle(image, center, 3, color_inlier, -1)
 
     # --- SOLLZUSTAND: UMRISS AUS DEM REFERENZBILD ---
-    # Dort liegt der Deckel im Bild, wenn die Kamera am Ziel ist
+    # Dort liegt die Tafel im Bild, wenn die Kamera am Ziel ist
     corners_desired = reference["corners_px"].astype(np.int32)
 
     cv2.polylines(image, [corners_desired.reshape(-1, 1, 2)], True, color_desired, 2)
@@ -134,37 +134,6 @@ def draw_state(
         f"v = [{v[0]:+.3f}, {v[1]:+.3f}, {v[2]:+.3f}] m/s",
         f"w = [{w[0]:+.3f}, {w[1]:+.3f}, {w[2]:+.3f}] rad/s"
     ])
-
-    return image
-
-
-def draw_no_pose(frame, reference, reason, frame_index):
-    """
-    Zeichnet einen Frame ohne zuverlässige Pose: nur der Sollzustand und ein roter Hinweis.
-    Für diesen Frame wird keine Bewegung berechnet, v = 0 (Stopp).
-
-    :param frame: Videoframe (BGR), wird nicht verändert
-    :param reference: Rückgabe von create_reference
-    :param reason: Grund aus estimate_pose, z. B. "zu wenige Inlier"
-    :param frame_index: Framenummer im Video
-    :return: gezeichnetes Bild
-    """
-    image = frame.copy()
-
-    corners_desired = reference["corners_px"].astype(np.int32)
-
-    cv2.polylines(image, [corners_desired.reshape(-1, 1, 2)], True, color_desired, 2)
-
-    put_text_lines(image, [f"Frame {frame_index}"])
-    put_text_lines(
-        image,
-        [
-            f"keine zuverlaessige Pose ({reason})",
-            "v = 0 (Stopp)"
-        ],
-        origin=(10, 22 + 20),
-        color=color_invalid
-    )
 
     return image
 

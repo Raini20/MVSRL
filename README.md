@@ -69,16 +69,21 @@ ZIP entpacken, im Terminal in den entpackten Ordner wechseln und das Image bauen
     ros2 run vs_ibvs <knoten></knoten>
 
     # PBVS
-    ros2 run vs_pbvs servo_node
-    ros2 run vs_pbvs servo_node --ros-args -p gain:=0.5 -p dry_run:=true   # Parameter ändern, Trockenlauf
-    ros2 topic echo /servo/status                                         # SERVOING -> CONVERGED
+    ros2 run vs_pbvs servo_node --ros-args -p autostart:=true             # regelt sofort los
+    ros2 run vs_pbvs servo_node                                           # startet gesperrt (IDLE)
+    ros2 service call /pbvs/enable std_srvs/srv/SetBool "{data: true}"    # neuer Durchlauf
+    ros2 service call /pbvs/enable std_srvs/srv/SetBool "{data: false}"   # stoppen
+    ros2 topic echo /pbvs/status                                          # SERVOING -> CONVERGED
+    # Parameter z. B. -p gain:=0.5 -p dry_run:=true (Trockenlauf, sendet q̇ = 0)
+
+Die Regler starten gesperrt und senden dann nichts. So können beide gleichzeitig laufen, freigegeben wird immer nur einer. Nach einem Durchlauf (`CONVERGED` oder `STOPPED_*`) startet `enable true` einen neuen, ohne den Node neu zu starten.
 
     # Evaluierung beider Regler auf allen Startkonfigurationen
     ros2 run vs_common <evaluierung></evaluierung>
 
 **6. Kamerabild live ansehen**
 
-`vs_sim.launch.py` öffnet `rqt_image_view` mit `/camera/image_raw`. Das Debug-Bild der Regler (erkannte Merkmale, Sollpunkte, Fehler) lässt sich im selben Fenster über die Topic-Auswahl umschalten (PBVS: `/servo/debug_image`). Ein weiteres Fenster öffnet man im zweiten Terminal mit `ros2 run rqt_image_view rqt_image_view`. Unter Linux und WSL erscheint es als normales Fenster, unter Windows ohne WSLg und unter macOS im Browser (noVNC, siehe Schritt 1).
+`vs_sim.launch.py` öffnet `rqt_image_view` mit `/camera/image_raw`. Das Debug-Bild der Regler (erkannte Merkmale, Sollpunkte, Fehler) lässt sich im selben Fenster über die Topic-Auswahl umschalten (PBVS: `/pbvs/debug_image`). Ein weiteres Fenster öffnet man im zweiten Terminal mit `ros2 run rqt_image_view rqt_image_view`. Unter Linux und WSL erscheint es als normales Fenster, unter Windows ohne WSLg und unter macOS im Browser (noVNC, siehe Schritt 1).
 
 macOS (Apple Silicon): Funktionstest der Simulation ohne GUI mit `./run_headless_test.sh`.
 
@@ -91,7 +96,8 @@ macOS (Apple Silicon): Funktionstest der Simulation ohne GUI mit `./run_headless
     vs_sim/                 Simulationspaket der FH (unverändert)
     Dockerfile, docker-compose*.yml, docker/, run_headless_test.sh
                             Docker-Setup der FH (unverändert)
-    data/                   Referenzbilder und Logs (werden zur Laufzeit erzeugt, nicht im Git)
+    data/                   im Container ~/vs_data: Referenz (capture_reference), reference_check/ (Kontrollbilder
+                            der Referenzmerkmale), snapshots/ (werden zur Laufzeit erzeugt, nicht im Git)
     docs/                   Bilder aus der FH-Dokumentation
     results/                Evaluierung (Rohdaten, Plots, Tabellen)
     README_FH.md            Original-README der FH
