@@ -14,7 +14,7 @@ Wir setzen zwei klassische Regelgesetze um und vergleichen sie:
 - **PBVS** (positionsbasiert, Merle <Nachname></nachname>): Aus den Merkmalen wird die Kamerapose relativ zum Objekt geschätzt, der Regelfehler ist der Posenfehler.
   Beide nutzen dieselbe Merkmalserkennung und Pose-Schätzung (SIFT-Merkmale, Brute-Force-Matching mit Cross-Check, Pose per PnP) auf dem Ziel `feature`. Basis dafür sind unsere eigenen Hausübungen 2 und 3. Der Vergleich erfolgt auf denselben Startkonfigurationen mit denselben Metriken.
 
-Die Simulationsumgebung (Ordner `vs_sim/`, Docker-Setup) stammt von der FH und ist unverändert übernommen. Ihre Dokumentation steht in [README_FH.md](README_FH.md). Unsere Lösung liegt in `student_ws/src/`.
+Die Simulationsumgebung (Ordner `vs_sim/`, Docker-Setup) stammt von der FH und ist unverändert übernommen, mit einer Ausnahme: Im `Dockerfile` sind zwei apt-Pakete ergänzt (siehe Installation). Ihre Dokumentation steht in [README_FH.md](README_FH.md). Unsere Lösung liegt in `student_ws/src/`.
 
 ## Voraussetzungen
 
@@ -33,7 +33,7 @@ ZIP entpacken, im Terminal in den entpackten Ordner wechseln und das Image bauen
     # Windows / macOS
     docker compose -f docker-compose.novnc.yml build
 
-<Zusätzliche Python-Pakete für unsere Lösung (siehe requirements.txt der Pakete) und wie sie installiert werden: ...>
+Gegenüber dem Image der FH sind im `Dockerfile` `python3-matplotlib` (Diagramme der Evaluierung) und `python3-pyqt5` (GUI) ergänzt. Sie werden beim Bauen des Images automatisch installiert. Wer ein älteres Image hat, muss es einmal neu bauen.
 
 ## Programm starten
 
@@ -83,8 +83,12 @@ Die Regler starten gesperrt und senden dann nichts. So können beide gleichzeiti
     ros2 run vs_common run_experiment --controller pbvs --start 3 --gain 0.3
     # -> data/results/runs/pbvs_S3_combined_gain0.30.csv, Kamerabahn live in RViz auf /vs/trajectory
 
-    # Evaluierung beider Regler auf allen Startkonfigurationen
-    ros2 run vs_common <evaluierung></evaluierung>
+    # Evaluierung: 8 Starts × laufende Regler × λ (0.1 0.3 0.6 1.0), danach Kennzahlen und Diagramme
+    ros2 run vs_common evaluate
+    ros2 run vs_common evaluate --controllers pbvs --gains 0.3 --starts 1-8   # Auswahl
+    ros2 run vs_common evaluate --skip-existing    # abgebrochene Evaluierung fortsetzen
+    ros2 run vs_common evaluate --analyze-only     # nur auswerten (geht auch ohne ROS)
+    # -> data/results/summary.csv, summary_by_gain.csv, plots/
 
 **6. Kamerabild live ansehen**
 
@@ -100,7 +104,7 @@ macOS (Apple Silicon): Funktionstest der Simulation ohne GUI mit `./run_headless
       vs_pbvs/              PBVS-Regler (Merle <Nachname></nachname>)
     vs_sim/                 Simulationspaket der FH (unverändert)
     Dockerfile, docker-compose*.yml, docker/, run_headless_test.sh
-                            Docker-Setup der FH (unverändert)
+                            Docker-Setup der FH (Dockerfile: + python3-matplotlib, python3-pyqt5)
     data/                   im Container ~/vs_data: Referenz (capture_reference), reference_check/ (Kontrollbilder
                             der Referenzmerkmale), snapshots/ (werden zur Laufzeit erzeugt, nicht im Git)
     docs/                   Bilder aus der FH-Dokumentation

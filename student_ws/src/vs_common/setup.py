@@ -27,6 +27,7 @@ setup(
     entry_points={
         'console_scripts': [
             'run_experiment = vs_common.experiment:main',
+            'evaluate = vs_common.evaluate:main',
         ],
     },
 )
