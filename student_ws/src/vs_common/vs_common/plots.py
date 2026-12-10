@@ -156,6 +156,7 @@ def plot_trajectories(runs, gain, out_dir):
     cols = 4
     rows = math.ceil(len(starts) / cols)
     paths = []
+    os.makedirs(out_dir, exist_ok=True)
 
     # Kamerabahn im Raum
     fig = plt.figure(figsize=(4.2 * cols, 4.2 * rows))

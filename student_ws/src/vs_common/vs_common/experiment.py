@@ -159,6 +159,21 @@ class Experiment(Node):
             raise RuntimeError(f"gain für {controller} nicht gesetzt: {result.reason}")
 
     # ------------------------------------------------------------------ Durchlauf
+    @staticmethod
+    def resync_trajectory_controller(mover):
+        """
+        Trajektorien-Controller einmal ein- und ausschalten, bevor er den Roboter fährt.
+
+        Nach einer Regelung im Geschwindigkeitsmodus steht in ihm noch der alte Sollwert. Die
+        erste Bahn danach läuft sonst weit am Ziel vorbei (path tolerance violation).
+
+        :param mover: vs_sim.motion.RobotMover
+        """
+        mover.trajectory_mode()
+        mover.sleep(0.5)
+        mover.velocity_mode()
+        mover.sleep(0.5)
+
     def run(self, mover, controller, start, gain, timeout=default_timeout):
         """
         Führt einen Durchlauf aus und speichert ihn als CSV.
@@ -171,6 +186,7 @@ class Experiment(Node):
         :return: dict mit outcome, start_name, csv_path, rows
         """
         self.disable_all()
+        self.resync_trajectory_controller(mover)
         _, start_name = mover.go_to(TARGET, start=start)
         self.set_gain(controller, gain)
 

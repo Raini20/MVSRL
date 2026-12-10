@@ -223,8 +223,16 @@ class Servo(Node):
         if self.get_parameter("save_image").value:
             self.save_snapshot(image, msg.header.stamp)
 
-        if self.state in ("WAITING", "IDLE"):
-            return  # keine Referenz oder gesperrt: nichts senden, ein anderer Regler darf steuern
+        if self.state == "WAITING":
+            return  # keine Referenz
+        if self.state == "IDLE":
+            # gesperrt: nichts senden, ein anderer Regler darf steuern. Das Debug-Bild nur
+            # rechnen, wenn es jemand ansieht, damit der aktive Regler nicht gebremst wird.
+            if self.debug_pub.get_subscription_count() > 0:
+                pose = estimate_pose(image, self.reference, self.sift, self.matcher, self.K, self.D)
+                overlay = draw_features(image, pose, self.reference, self.K, self.D)
+                self.debug_pub.publish(self.bridge.cv2_to_imgmsg(overlay, "bgr8", header=msg.header))
+            return
 
         if self.stopped():
             self.send(ZERO)  # Controller hält sonst den letzten Befehl
