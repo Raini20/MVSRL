@@ -13,7 +13,9 @@ Ergebnisse in data/results/ (im Container ~/vs_data/results/):
     summary_by_gain.csv                 Erfolgsrate und Mittelwerte pro Regler und λ
     plots/runs/*.png                    ein Diagramm pro Durchlauf
     plots/trajektorien_*.png            Kamerabahn und Bildmerkmale, Regler im Vergleich
-    plots/verstaerkung_<regler>.png     Einfluss von λ
+    plots/vergleich_starts_*.png        Kennzahlen pro Startkonfiguration, Regler im Vergleich
+    plots/vergleich_fehler_*.png        Fehlerverlauf pro Startkonfiguration, Regler im Vergleich
+    plots/vergleich_verstaerkung.png    Einfluss von λ, Regler im Vergleich
 
 Die Auswertung (--analyze-only) braucht kein ROS, nur numpy und matplotlib.
 """
@@ -29,7 +31,7 @@ from vs_common.metrics import (SUMMARY_FIELDS, aggregate, compute_metrics, forma
 # --- PARAMETER ---
 default_gains = [0.1, 0.3, 0.6, 1.0]
 default_starts = list(range(1, 9))
-compare_gain = 0.3          # λ für den Vergleich der Regler in den Trajektorien-Diagrammen
+compare_gain = 0.3          # λ für den Vergleich der Regler pro Startkonfiguration
 
 RESULTS_DIR = os.path.join(os.path.expanduser("~/vs_data"), "results")
 
@@ -135,8 +137,9 @@ def analyze(results_dir, plot_runs=True):
     gains = sorted({r["gain"] for r in runs})
     gain = min(gains, key=lambda g: abs(g - compare_gain))
     created = plots.plot_trajectories(runs, gain, plots_dir)
-    for controller in sorted({r["controller"] for r in runs}):
-        path = plots.plot_gain_study(runs, summary, controller, plots_dir)
+    created += plots.plot_errors_over_time(runs, gain, plots_dir)
+    for path in (plots.plot_start_comparison(summary, gain, plots_dir),
+                 plots.plot_gain_study(runs, summary, plots_dir)):
         if path:
             created.append(path)
     print(f"\nDiagramme in {plots_dir}")
