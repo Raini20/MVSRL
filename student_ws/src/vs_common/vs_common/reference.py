@@ -64,7 +64,8 @@ def load_or_click_corners(image, corners_file):
 
     if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
         raise RuntimeError(
-            f"Die Ecken fehlen ({corners_file}) und zum Anklicken ist keine Anzeige verfügbar (DISPLAY)."
+            f"Die Ecken fehlen ({corners_file}) und zum Anklicken ist keine Anzeige "
+            "verfügbar (DISPLAY)."
         )
 
     corners_px = []

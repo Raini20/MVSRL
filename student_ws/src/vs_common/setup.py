@@ -12,6 +12,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config',
             ['config/feature_reference.png', 'config/feature_corners.yaml']),
+        ('share/' + package_name + '/launch', ['launch/vs.launch.py']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -28,6 +29,8 @@ setup(
         'console_scripts': [
             'run_experiment = vs_common.experiment:main',
             'evaluate = vs_common.evaluate:main',
+            'disturb = vs_common.disturb:main',
+            'robustness = vs_common.robustness:main',
         ],
     },
 )

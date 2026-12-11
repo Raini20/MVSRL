@@ -57,7 +57,8 @@ def make_state_msg(values):
         values["state"] = STATES.index(values["state"])
 
     msg = Float64MultiArray()
-    msg.layout.dim = [MultiArrayDimension(label=",".join(FIELDS), size=len(FIELDS), stride=len(FIELDS))]
+    msg.layout.dim = [MultiArrayDimension(label=",".join(
+        FIELDS), size=len(FIELDS), stride=len(FIELDS))]
     msg.data = [float(values.get(name, math.nan)) for name in FIELDS]
     return msg
 

@@ -46,7 +46,7 @@ SUMMARY_FIELDS = [
 
 
 def load_run(path):
-    """Liest eine CSV-Datei: dict Spaltenname -> np.array, dazu Regler, Start und λ aus dem Namen."""
+    """Liest eine CSV-Datei: dict Spaltenname -> np.array, Regler, Start und λ aus dem Namen."""
     match = FILENAME.match(os.path.basename(path))
     if match is None:
         raise ValueError(f"Unbekannter Dateiname: {path}")
@@ -111,7 +111,8 @@ def compute_metrics(run):
     # Sichtbarkeit: Abstand der Ecken zum Bildrand (nur Bilder mit gültiger Pose)
     c = corners(d)[d["pose_valid"] > 0.5]
     if len(c):
-        border = np.minimum.reduce([c[..., 0], image_width - c[..., 0], c[..., 1], image_height - c[..., 1]])
+        border = np.minimum.reduce([c[..., 0], image_width - c[..., 0],
+                                   c[..., 1], image_height - c[..., 1]])
         min_border_px = float(np.min(border))
     else:
         min_border_px = math.nan
@@ -186,7 +187,8 @@ def aggregate(summary):
             "final_err_deg_mean": mean("final_err_deg", ok),
             "final_feature_px_mean": mean("final_feature_px", ok),
             "path_ratio_mean": mean("path_ratio", rows),
-            "min_border_px": min((r["min_border_px"] for r in rows if "min_border_px" in r), default=math.nan),
+            "min_border_px": min((r["min_border_px"] for r in rows if "min_border_px" in r),
+                                 default=math.nan),
             "max_qdd": max((r["max_qdd"] for r in rows if "max_qdd" in r), default=math.nan),
         })
     return result
@@ -199,7 +201,8 @@ def write_csv(path, rows, fields=None):
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()
         for row in rows:
-            writer.writerow({k: (f"{v:.4g}" if isinstance(v, float) else v) for k, v in row.items()})
+            writer.writerow({k: (f"{v:.4g}" if isinstance(v, float) else v)
+                            for k, v in row.items()})
 
 
 def format_table(rows, columns):

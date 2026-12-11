@@ -5,6 +5,7 @@
     plot_start_comparison  Kennzahlen pro Startkonfiguration als Balken
     plot_errors_over_time  Verlauf von Positions- und Orientierungsfehler pro Startkonfiguration
     plot_gain_study        Einfluss von λ: Konvergenzzeit, Endfehler, Fehlerverlauf, Ruck
+    plot_robustness        Endfehler und Konvergenzzeit unter Störungen
 
 Alle Vergleichsdiagramme zeigen beide Regler übereinander bzw. nebeneinander.
 """
@@ -23,7 +24,8 @@ from vs_common.metrics import (camera_positions, corners, desired_corners,  # no
                                image_height, image_width)
 
 # --- PARAMETER ---
-desired_mm = (0.0, 0.0, 300.0)       # Sollposition der Kamera im Ziel-KS (Ursprung Tafelmitte, z nach oben)
+# Sollposition der Kamera im Ziel-KS (Ursprung Tafelmitte, z nach oben)
+desired_mm = (0.0, 0.0, 300.0)
 dpi = 130
 
 CONTROLLER_COLORS = {"pbvs": "#2a6fdb", "ibvs": "#e0782b"}
@@ -60,7 +62,8 @@ def save_figure(fig, out_dir, name, row_gap=2.5):
 
 
 def draw_image_frame(ax, desired):
-    ax.plot([0, image_width, image_width, 0, 0], [0, 0, image_height, image_height, 0], color="0.4", lw=1)
+    ax.plot([0, image_width, image_width, 0, 0], [
+            0, 0, image_height, image_height, 0], color="0.4", lw=1)
     closed = np.vstack([desired, desired[:1]])
     ax.plot(closed[:, 0], closed[:, 1], color=DESIRED_COLOR, lw=1.2, ls="--", label="Soll")
     ax.set_xlim(-20, image_width + 20)
@@ -210,7 +213,8 @@ def plot_trajectories(runs, gain, out_dir):
 
     # Bildmerkmale
     fig, axes = plt.subplots(rows, cols, figsize=(4.4 * cols, 3.9 * rows), squeeze=False)
-    fig.suptitle(f"Trajektorie der Tafelecken im Bild (● Start, rosa: Soll), λ = {gain:g}", fontsize=15)
+    fig.suptitle(
+        f"Trajektorie der Tafelecken im Bild (● Start, rosa: Soll), λ = {gain:g}", fontsize=15)
     for k, start in enumerate(starts):
         ax = axes.flat[k]
         start_runs = [r for r in selected if r["start"] == start]
@@ -239,7 +243,8 @@ def plot_start_comparison(summary, gain, out_dir):
     panels = [("t_conv", "Konvergenzzeit [s] (kleiner ist besser)", ".1f"),
               ("final_err_mm", "Positionsfehler in der Endlage [mm] (kleiner ist besser)", ".1f"),
               ("path_ratio", "Kamerabahn / Luftlinie (1 = Gerade)", ".1f"),
-              ("min_border_px", "kleinster Abstand der Tafel zum Bildrand [px] (größer ist besser)", ".0f")]
+              ("min_border_px",
+               "kleinster Abstand der Tafel zum Bildrand [px] (größer ist besser)", ".0f")]
 
     fig, axes = plt.subplots(2, 2, figsize=(16, 9))
     fig.suptitle(f"Vergleich IBVS / PBVS auf den Startkonfigurationen, λ = {gain:g}", fontsize=15)
@@ -251,13 +256,15 @@ def plot_start_comparison(summary, gain, out_dir):
                     continue
                 position = x + (k - (len(controllers) - 1) / 2) * width
                 if match[0]["success"]:
-                    bar = ax.bar(position, match[0][key], width, color=CONTROLLER_COLORS[controller])
+                    bar = ax.bar(position, match[0][key], width,
+                                 color=CONTROLLER_COLORS[controller])
                     ax.bar_label(bar, labels=[format(match[0][key], fmt)], fontsize=8)
                 else:
                     # ohne Erfolg wäre der Zahlenwert nicht vergleichbar
                     ax.text(position, 0, "✗ Abbruch", rotation=90, ha="center", va="bottom",
                             color=CONTROLLER_COLORS[controller], fontsize=10, fontweight="bold")
-        ax.set_xticks(range(len(starts)), [start_label(s).replace(" ", "\n", 1) for s in starts], fontsize=9)
+        ax.set_xticks(range(len(starts)), [start_label(
+            s).replace(" ", "\n", 1) for s in starts], fontsize=9)
         ax.set_title(title, fontsize=11)
         ax.margins(y=0.12)
         ax.grid(alpha=0.3, axis="y")
@@ -317,7 +324,8 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
     common_label = ", ".join(s.split("_")[0] for s in common)
 
     fig, axes = plt.subplots(2, 2, figsize=(14, 9))
-    fig.suptitle(f"Einfluss der Verstärkung λ (dick: Mittel über {common_label}; dünn: einzelne Starts)",
+    fig.suptitle(f"Einfluss der Verstärkung λ "
+                 f"(dick: Mittel über {common_label}; dünn: einzelne Starts)",
                  fontsize=14)
     panels = [(axes[0, 0], "t_conv", "Konvergenzzeit [s]", "Konvergenzzeit"),
               (axes[0, 1], "final_err_mm", "Positionsfehler in der Endlage [mm]",
@@ -328,7 +336,8 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
         for controller in controllers:
             color = CONTROLLER_COLORS[controller]
             for start in starts:
-                values = [table[controller, start, g][key] if succeeded(controller, start, g) else np.nan
+                values = [table[controller, start, g][key]
+                          if succeeded(controller, start, g) else np.nan
                           for g in gains]
                 ax.plot(gains, values, color=color, lw=0.8, alpha=0.3)
             if common:
@@ -342,10 +351,12 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
 
     # Fehlerverlauf eines Beispielstarts
     ax = axes[1, 0]
-    label_heights = [40.0, 20.0, 10.0, 5.0]   # mm, Beschriftungen versetzt, damit sie sich nicht decken
+    # mm, Beschriftungen versetzt, damit sie sich nicht decken
+    label_heights = [40.0, 20.0, 10.0, 5.0]
     for controller in controllers:
         for k, g in enumerate(gains):
-            match = [r for r in runs if r["controller"] == controller and r["start"] == example_start
+            match = [r for r in runs
+                     if r["controller"] == controller and r["start"] == example_start
                      and math.isclose(r["gain"], g) and r["data"]]
             if not match:
                 continue
@@ -360,9 +371,49 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
     ax.set_yscale("log")
     ax.set_xlabel("t [s]")
     ax.set_ylabel("Positionsfehler echt [mm]")
-    ax.set_title(f"Fehlerverlauf {start_label(example_start)} (logarithmisch: Gerade = exponentiell)",
+    ax.set_title(f"Fehlerverlauf {start_label(example_start)} "
+                 "(logarithmisch: Gerade = exponentiell)",
                  fontsize=11)
     ax.grid(alpha=0.3, which="both")
 
     controller_legend(fig, controllers)
     return save_figure(fig, out_dir, "vergleich_verstaerkung.png")
+
+
+# ---------------------------------------------------------------------- Robustheit
+def plot_robustness(table, out_path):
+    """
+    Endfehler und Konvergenzzeit pro Störung, beide Regler nebeneinander.
+
+    :param table: Zeilen von robustness.collect (label, controller, success, outcome, ...)
+    :param out_path: Zieldatei
+    """
+    labels = list(dict.fromkeys(row["label"] for row in table))
+    controllers = sorted({row["controller"] for row in table})
+    height = 0.8 / len(controllers)
+
+    fig, axes = plt.subplots(1, 2, figsize=(14, 0.55 * len(labels) + 2), sharey=True)
+    fig.suptitle("Robustheit: gleiche Startpose und λ, mit Störungen im Kamerabild", fontsize=14)
+    panels = [("final_err_mm", "Positionsfehler in der Endlage [mm]"),
+              ("t_conv", "Konvergenzzeit [s]")]
+    for ax, (key, title) in zip(axes, panels):
+        for row in table:
+            k = controllers.index(row["controller"])
+            position = labels.index(row["label"]) + (k - (len(controllers) - 1) / 2) * height
+            color = CONTROLLER_COLORS[row["controller"]]
+            if row["success"]:
+                bar = ax.barh(position, row[key], height, color=color)
+                ax.bar_label(bar, labels=[format(row[key], ".1f")], fontsize=8, padding=2)
+            else:
+                ax.text(0, position, f" ✗ {row['outcome']}", va="center", color=color, fontsize=9,
+                        fontweight="bold")
+        ax.set_title(title, fontsize=11)
+        ax.margins(x=0.12)
+        ax.grid(alpha=0.3, axis="x")
+    axes[0].set_yticks(range(len(labels)), labels)
+    axes[0].invert_yaxis()
+    controller_legend(fig, controllers)
+    fig.tight_layout(rect=(0, 0.06, 1, 0.96))
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    fig.savefig(out_path, dpi=dpi)
+    plt.close(fig)

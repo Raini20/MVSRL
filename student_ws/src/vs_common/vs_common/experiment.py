@@ -68,9 +68,11 @@ def pose_to_list(pose):
 
 
 class Experiment(Node):
-    def __init__(self):
-        super().__init__("vs_experiment", parameter_overrides=[Parameter("use_sim_time", value=True)])
+    def __init__(self, results_dir=RESULTS_DIR):
+        super().__init__("vs_experiment",
+                         parameter_overrides=[Parameter("use_sim_time", value=True)])
 
+        self.results_dir = results_dir   # Ordner für die CSV-Dateien der Durchläufe
         self.recording = False
         self.controller = None
         self.rows = []
@@ -91,8 +93,10 @@ class Experiment(Node):
             self.param_clients[controller] = self.create_client(
                 SetParameters, f"/{controller}/set_parameters")
 
-        self.create_subscription(PoseStamped, "/ground_truth/camera_in_target", self.on_gt_pose, 10)
-        self.create_subscription(Float64MultiArray, "/ground_truth/pose_error", self.on_gt_error, 10)
+        self.create_subscription(
+            PoseStamped, "/ground_truth/camera_in_target", self.on_gt_pose, 10)
+        self.create_subscription(
+            Float64MultiArray, "/ground_truth/pose_error", self.on_gt_error, 10)
         self.create_subscription(PoseStamped, "/ground_truth/camera_pose", self.on_gt_world, 10)
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
@@ -220,12 +224,14 @@ class Experiment(Node):
         self.set_enabled(controller, False)
 
         csv_path = self.save(controller, start_name, gain)
-        self.get_logger().info(f"Durchlauf beendet: {outcome}, {len(self.rows)} Bilder, {csv_path}")
-        return {"outcome": outcome, "start_name": start_name, "csv_path": csv_path, "rows": self.rows}
+        self.get_logger().info(
+            f"Durchlauf beendet: {outcome}, {len(self.rows)} Bilder, {csv_path}")
+        return {"outcome": outcome, "start_name": start_name, "csv_path": csv_path,
+                "rows": self.rows}
 
     def save(self, controller, start_name, gain):
-        os.makedirs(RESULTS_DIR, exist_ok=True)
-        path = os.path.join(RESULTS_DIR, f"{controller}_{start_name}_gain{gain:.2f}.csv")
+        os.makedirs(self.results_dir, exist_ok=True)
+        path = os.path.join(self.results_dir, f"{controller}_{start_name}_gain{gain:.2f}.csv")
         with open(path, "w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
             writer.writeheader()
@@ -242,10 +248,12 @@ def print_summary(result):
         return
     last = rows[-1]
     print(f"  Dauer (Simulationszeit): {last['t_run']:.1f} s, {len(rows)} Bilder")
-    print(f"  Endfehler Ground Truth:  {last['gt_et'] * 1000:.2f} mm, {math.degrees(last['gt_er']):.2f} Grad")
-    print(f"  Endfehler geschätzt:     "
-          f"{math.sqrt(last['e_tx'] ** 2 + last['e_ty'] ** 2 + last['e_tz'] ** 2):.2f} mm, "
-          f"{math.degrees(math.sqrt(last['e_rx'] ** 2 + last['e_ry'] ** 2 + last['e_rz'] ** 2)):.2f} Grad")
+    print(f"  Endfehler Ground Truth:  {last['gt_et'] * 1000:.2f} mm, "
+          f"{math.degrees(last['gt_er']):.2f} Grad")
+    translation = math.sqrt(sum(last[key] ** 2 for key in ("e_tx", "e_ty", "e_tz")))
+    rotation = math.degrees(math.sqrt(sum(last[key] ** 2 for key in ("e_rx", "e_ry", "e_rz"))))
+    if not math.isnan(translation):     # nur PBVS schätzt einen Posenfehler
+        print(f"  Endfehler geschätzt:     {translation:.2f} mm, {rotation:.2f} Grad")
     print(f"  Merkmalsfehler:          {last['feature_error_px']:.2f} px")
     print(f"  CSV: {result['csv_path']}")
 
@@ -253,16 +261,19 @@ def print_summary(result):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Einen Durchlauf ausführen und aufzeichnen.")
     ap.add_argument("--controller", choices=CONTROLLERS, default="pbvs")
-    ap.add_argument("--start", default="1", help="Startkonfiguration 1-8 oder Name, z. B. S3_combined")
+    ap.add_argument("--start", default="1",
+                    help="Startkonfiguration 1-8 oder Name, z. B. S3_combined")
     ap.add_argument("--gain", type=float, default=0.3)
     ap.add_argument("--timeout", type=float, default=default_timeout, help="s Simulationszeit")
-    args = ap.parse_args(rclpy.utilities.remove_ros_args(argv if argv is not None else sys.argv)[1:])
+    ap.add_argument("--output", default=RESULTS_DIR, help="Ordner für die CSV-Datei")
+    args = ap.parse_args(rclpy.utilities.remove_ros_args(
+        argv if argv is not None else sys.argv)[1:])
 
     from vs_sim.motion import RobotMover
 
     rclpy.init()
     mover = RobotMover("vs_experiment_mover")
-    experiment = Experiment()
+    experiment = Experiment(args.output)
     try:
         result = experiment.run(mover, args.controller, args.start, args.gain, args.timeout)
         print_summary(result)

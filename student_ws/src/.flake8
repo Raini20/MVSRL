@@ -1,0 +1,5 @@
+[flake8]
+# PEP 8 mit 99 Zeichen; W503 widerspricht der heutigen PEP-8-Empfehlung
+max-line-length = 99
+select = E,W,F
+ignore = W503

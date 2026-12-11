@@ -4,7 +4,7 @@ Im Container (Simulation und die Regler-Nodes müssen laufen):
 
     ros2 run vs_common evaluate                                   # alles: 8 Starts × Regler × λ
     ros2 run vs_common evaluate --controllers pbvs --gains 0.3    # Auswahl
-    ros2 run vs_common evaluate --skip-existing                   # abgebrochene Evaluierung fortsetzen
+    ros2 run vs_common evaluate --skip-existing               # abgebrochene Evaluierung fortsetzen
     ros2 run vs_common evaluate --analyze-only                    # nur auswerten, nichts fahren
 
 Ergebnisse in data/results/ (im Container ~/vs_data/results/):
@@ -54,7 +54,8 @@ def run_all(controllers, starts, gains, timeout, skip_existing):
             if experiment.enable_clients[controller].wait_for_service(timeout_sec=3.0):
                 available.append(controller)
             else:
-                print(f"Regler {controller} läuft nicht (/{controller}/enable fehlt), wird übersprungen")
+                print(f"Regler {controller} läuft nicht (/{controller}/enable fehlt), "
+                      "wird übersprungen")
         if not available:
             print("Kein Regler erreichbar. Zuerst z. B. 'ros2 run vs_pbvs servo_node' starten.")
             return
@@ -67,7 +68,8 @@ def run_all(controllers, starts, gains, timeout, skip_existing):
             _, start_name = mover.resolve_start(start)
             csv_path = os.path.join(RUNS_DIR, f"{controller}_{start_name}_gain{gain:.2f}.csv")
             if skip_existing and os.path.exists(csv_path):
-                print(f"[{k}/{len(plan)}] {controller} {start_name} λ={gain:g}: vorhanden, übersprungen")
+                print(f"[{k}/{len(plan)}] {controller} {start_name} λ={gain:g}: "
+                      "vorhanden, übersprungen")
                 continue
             print(f"[{k}/{len(plan)}] {controller} {start_name} λ={gain:g} ...")
             try:
@@ -80,7 +82,9 @@ def run_all(controllers, starts, gains, timeout, skip_existing):
                 print(f"    -> Fehler: {e}")
                 experiment.disable_all()
 
-        print(f"Alle Durchläufe fertig nach {(time.monotonic() - wall_start) / 60:.1f} min (Wanduhr)")
+        print(
+            f"Alle Durchläufe fertig nach {(time.monotonic() - wall_start) / 60:.1f} min "
+            "(Wanduhr)")
     finally:
         experiment.disable_all()
         experiment.destroy_node()
@@ -125,7 +129,8 @@ def analyze(results_dir, plot_runs=True):
     try:
         from vs_common import plots
     except ImportError:
-        print("\nmatplotlib fehlt, keine Diagramme (im Container: apt-get install -y python3-matplotlib)")
+        print("\nmatplotlib fehlt, keine Diagramme "
+              "(im Container: apt-get install -y python3-matplotlib)")
         return
 
     plots_dir = os.path.join(results_dir, "plots")
@@ -169,12 +174,15 @@ def main(argv=None):
 
     ap = argparse.ArgumentParser(description="Evaluierung von IBVS und PBVS.")
     ap.add_argument("--controllers", nargs="+", default=["pbvs", "ibvs"], choices=["pbvs", "ibvs"])
-    ap.add_argument("--starts", type=parse_starts, default=default_starts, help="z. B. 1-8 oder 1,3,7")
+    ap.add_argument("--starts", type=parse_starts,
+                    default=default_starts, help="z. B. 1-8 oder 1,3,7")
     ap.add_argument("--gains", type=float, nargs="+", default=default_gains)
     ap.add_argument("--timeout", type=float, default=60.0, help="s Simulationszeit pro Durchlauf")
-    ap.add_argument("--skip-existing", action="store_true", help="vorhandene Durchläufe nicht wiederholen")
+    ap.add_argument("--skip-existing", action="store_true",
+                    help="vorhandene Durchläufe nicht wiederholen")
     ap.add_argument("--analyze-only", action="store_true", help="nur auswerten, keine Durchläufe")
-    ap.add_argument("--no-run-plots", action="store_true", help="keine Einzeldiagramme pro Durchlauf")
+    ap.add_argument("--no-run-plots", action="store_true",
+                    help="keine Einzeldiagramme pro Durchlauf")
     ap.add_argument("--results", default=RESULTS_DIR, help="Ergebnisordner für die Auswertung")
     args = ap.parse_args(argv[1:])
 

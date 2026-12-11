@@ -34,6 +34,7 @@ Mit dem Parameter save_image wird das nächste Kamerabild als PNG gespeichert:
 """
 
 import os
+import signal
 import time
 from collections import deque
 
@@ -45,6 +46,7 @@ from cv_bridge import CvBridge
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.signals import SignalHandlerOptions
 from sensor_msgs.msg import CameraInfo, Image, JointState
 from std_msgs.msg import Float64MultiArray, String
 from std_srvs.srv import SetBool
@@ -62,7 +64,7 @@ from vs_sim.kinematics import Chain
 JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
           "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]  # order of the velocity command
 
-# data/ im Repo ist im Container als ~/vs_data eingebunden: was dort liegt, bleibt nach dem Container erhalten
+# data/ im Repo ist im Container als ~/vs_data eingebunden, Inhalte bleiben erhalten
 DATA_DIR = os.path.expanduser("~/vs_data")
 SNAPSHOT_DIR = os.path.join(DATA_DIR, "snapshots")
 REFERENCE_CHECK_DIR = os.path.join(DATA_DIR, "reference_check")
@@ -172,7 +174,8 @@ class Servo(Node):
     def start_run(self):
         """Neuer Durchlauf aus der aktuellen Roboterpose."""
         self.reset_run()
-        mode = "Trockenlauf, sendet nichts" if self.get_parameter("dry_run").value else "Regelung aktiv"
+        mode = "Trockenlauf, sendet nichts" if self.get_parameter(
+            "dry_run").value else "Regelung aktiv"
         self.state = "IDLE"  # damit set_state den Wechsel auch nach einem Endzustand meldet
         self.set_state("SERVOING", f"{mode}, gain = {self.get_parameter('gain').value}")
 
@@ -327,7 +330,8 @@ class Servo(Node):
             if (mean_t < self.get_parameter("tol_translation").value
                     and mean_r < self.get_parameter("tol_rotation_deg").value):
                 self.send(ZERO)
-                self.set_state("CONVERGED", f"Sollpose erreicht ({mean_t:.1f} mm, {mean_r:.2f} Grad)")
+                self.set_state(
+                    "CONVERGED", f"Sollpose erreicht ({mean_t:.1f} mm, {mean_r:.2f} Grad)")
                 self.publish_state(row)
                 return
 
@@ -363,7 +367,8 @@ class Servo(Node):
             f"|theta| = {np.degrees(np.linalg.norm(rotation_error)):.2f} Grad, "
             f"sigma_min = {sigma_min:.3f}")
         self.get_logger().info(
-            f"  v_c = {np.round(v_c[:3], 3).tolist()} m/s, w_c = {np.round(v_c[3:], 3).tolist()} rad/s")
+            f"  v_c = {np.round(v_c[:3], 3).tolist()} m/s, "
+            f"w_c = {np.round(v_c[3:], 3).tolist()} rad/s")
         self.get_logger().info(f"  q̇ = {np.round(qd, 3).tolist()} rad/s")
 
     # ------------------------------------------------------------------ Eingänge
@@ -383,7 +388,8 @@ class Servo(Node):
                 self.get_logger().error(f"Unerwartete Gelenkreihenfolge: {self.chain.joint_names}")
                 self.chain = None
                 return
-            self.get_logger().info("Kinematik bis camera_optical_frame aus /robot_description geladen")
+            self.get_logger().info("Kinematik bis camera_optical_frame "
+                                   "aus /robot_description geladen")
 
     def on_info(self, msg):
         if self.K is None:
@@ -397,7 +403,12 @@ class Servo(Node):
 
 
 def main():
-    rclpy.init()
+    # Ohne den ROS-Signalhandler bleibt die Verbindung bei Strg+C offen, sodass q̇ = 0 noch ankommt
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    # Strg+C und kill lösen immer KeyboardInterrupt aus, auch wenn der Elternprozess
+    # SIGINT ignoriert (Start im Hintergrund)
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, signal.default_int_handler)
     node = Servo()
     try:
         rclpy.spin(node)

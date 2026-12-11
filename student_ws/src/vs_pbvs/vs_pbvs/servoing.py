@@ -11,7 +11,7 @@ max_rotation_speed = 0.3         # rad/s
 
 def camera_pose_in_object(R, t):
     """
-    Berechnet die Kamerapose im Objektkoordinatensystem aus der Pose des Objekts in Kamerakoordinaten (cTo).
+    Berechnet die Kamerapose im Objekt-KS aus der Pose des Objekts im Kamera-KS (cTo).
     :param R: Rotationsmatrix (3x3)
     :param t: Translationsvektor (3,) in mm
     :return: R_wc, t_wc (Kamerapose im Objekt-KS)
@@ -65,4 +65,3 @@ def compute_velocity(R_wc, translation_error_world, rotation_error_camera, gain,
     v_c = factor * v_c
 
     return v_c
-
