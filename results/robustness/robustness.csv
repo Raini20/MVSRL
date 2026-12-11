@@ -1,0 +1,27 @@
+condition,label,controller,outcome,success,t_conv,final_err_mm,final_err_deg,inliers,lost_frames,max_qd_lost
+referenz,ohne Störung,ibvs,CONVERGED,1,11.83,3.084,0.6375,200.5,0,nan
+referenz,ohne Störung,pbvs,CONVERGED,1,14.1,1.414,0.464,212,0,nan
+hell_150,Helligkeit 150 %,ibvs,CONVERGED,1,11.83,2.989,0.6536,152,0,nan
+hell_150,Helligkeit 150 %,pbvs,CONVERGED,1,14.13,1.251,0.468,161,0,nan
+dunkel_50,Helligkeit 50 %,ibvs,CONVERGED,1,11.73,3.177,0.6546,137,0,nan
+dunkel_50,Helligkeit 50 %,pbvs,CONVERGED,1,14.07,1.363,0.4521,146,0,nan
+dunkel_15,Helligkeit 15 %,ibvs,STOPPED_LOST,0,nan,106.3,35.24,nan,31,0
+dunkel_15,Helligkeit 15 %,pbvs,STOPPED_LOST,0,nan,106.3,35.24,nan,32,0
+schatten,Schattenverlauf bis 20 %,ibvs,CONVERGED,1,11.63,3.249,0.676,138,0,nan
+schatten,Schattenverlauf bis 20 %,pbvs,CONVERGED,1,14.03,1.363,0.464,145,0,nan
+rauschen,Bildrauschen σ = 20,ibvs,CONVERGED,1,12,2.98,0.6103,122,0,nan
+rauschen,Bildrauschen σ = 20,pbvs,CONVERGED,1,14.5,1.263,0.4078,127,0,nan
+verdeckt_25,25 % verdeckt,ibvs,CONVERGED,1,11.53,3.441,0.7122,146,0,nan
+verdeckt_25,25 % verdeckt,pbvs,CONVERGED,1,14.3,1.483,0.4296,156,0,nan
+verdeckt_50,50 % verdeckt,ibvs,CONVERGED,1,11.9,3.022,0.606,118,0,nan
+verdeckt_50,50 % verdeckt,pbvs,CONVERGED,1,14.57,1.741,0.426,128.5,0,nan
+verdeckt_75,75 % verdeckt,ibvs,STOPPED_LOST,0,nan,106.3,35.24,nan,31,0
+verdeckt_75,75 % verdeckt,pbvs,STOPPED_LOST,0,nan,106.3,35.24,nan,32,0
+verlust_kurz,"Bild 0,5 s schwarz",ibvs,CONVERGED,1,12.33,3.136,0.6507,202,15,0
+verlust_kurz,"Bild 0,5 s schwarz",pbvs,CONVERGED,1,14.53,1.421,0.4665,213,15,0
+verlust_dauer,Bild dauerhaft schwarz,ibvs,STOPPED_LOST,0,nan,48.71,11.29,148,31,0
+verlust_dauer,Bild dauerhaft schwarz,pbvs,STOPPED_LOST,0,nan,41.79,13.9,159,32,0
+abstand_60,Start in 60 cm Abstand,ibvs,CONVERGED,1,13.67,3.932,0.195,181,0,nan
+abstand_60,Start in 60 cm Abstand,pbvs,CONVERGED,1,17.23,1.945,0.1209,192,0,nan
+abstand_70,Start in 70 cm Abstand,ibvs,CONVERGED,1,15.37,4.263,0.1723,165.5,0,nan
+abstand_70,Start in 70 cm Abstand,pbvs,CONVERGED,1,19.2,1.971,0.1125,180,0,nan

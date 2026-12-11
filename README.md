@@ -1,181 +1,187 @@
+# MVSR-Lab: Visual Servoing (Variante KL – Klassische Bildverarbeitung)
 
-# MVSR-Lab: Visual Servoing (KL – Klassische Bildverarbeitung)
-
-Gruppe: Rainhard Wipp, Merle <Nachname></nachname>
+Gruppe: Rainhard Wipp, Merle Rehpenn
 Lehrveranstaltung: Moderne Verfahren der Sensorbasierten Roboterregelung, FH Technikum Wien
 
-## Überblick
+Ein UR5e mit Handkamera (Eye-in-Hand) in Gazebo Harmonic / ROS 2 Jazzy fährt ausschließlich anhand der Kamerabilder in eine Sollpose, 30 cm senkrecht über einer texturierten Tafel (20 × 15 cm, Ziel `feature`). Wir vergleichen zwei klassische Regelgesetze:
 
-Visual Servoing für einen UR5e mit Handkamera (Eye-in-Hand) in Gazebo Harmonic / ROS 2 Jazzy. Der Endeffektor wird ausschließlich anhand der Kamerabilder in eine vorgegebene Sollpose relativ zum Zielobjekt geregelt.
+- **IBVS** (bildbasiert, Rainhard Wipp): Der Regelfehler wird direkt im Bild gebildet.
+- **PBVS** (positionsbasiert, Merle Rehpenn): Der Regelfehler ist der Fehler der geschätzten Kamerapose.
 
-Wir setzen zwei klassische Regelgesetze um und vergleichen sie:
+## Schnellstart
 
-- **IBVS** (bildbasiert, Rainhard Wipp): Der Regelfehler wird direkt im Bild definiert, die Interaktionsmatrix verwendet die Tiefe der Merkmale.
-- **PBVS** (positionsbasiert, Merle <Nachname></nachname>): Aus den Merkmalen wird die Kamerapose relativ zum Objekt geschätzt, der Regelfehler ist der Posenfehler.
-  Beide nutzen dieselbe Merkmalserkennung und Pose-Schätzung (SIFT-Merkmale, Brute-Force-Matching mit Cross-Check, Pose per PnP) auf dem Ziel `feature`. Basis dafür sind unsere eigenen Hausübungen 2 und 3. Der Vergleich erfolgt auf denselben Startkonfigurationen mit denselben Metriken.
+Voraussetzung ist nur Docker mit `docker compose` (Docker Engine, Docker Desktop oder Colima), dazu einige GB Speicher. Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, OpenCV und alle Python-Pakete stecken im Docker-Image.
 
-Die Simulationsumgebung (Ordner `vs_sim/`, Docker-Setup) stammt von der FH und ist unverändert übernommen, mit einer Ausnahme: Im `Dockerfile` sind zwei apt-Pakete ergänzt (siehe Installation). Ihre Dokumentation steht in [README_FH.md](README_FH.md). Unsere Lösung liegt in `student_ws/src/`.
+ZIP entpacken und im entpackten Ordner **einen** Befehl ausführen:
 
-## Voraussetzungen
+```bash
+bash run.sh demo ibvs 3          # Linux (X11) und WSL2
+bash run.sh demo ibvs 3 --novnc  # Windows / macOS: Anzeige unter http://localhost:8080/vnc.html
+```
 
-- Docker (Docker Engine, Docker Desktop oder Colima) mit `docker compose`
-- ca. 10 min und einige GB Speicher für den einmaligen Image-Build
-- Linux: X11 (für die GUI). Windows/macOS: ein Browser (GUI über noVNC); unter Windows alternativ WSL2 mit Ubuntu 24.04
-- Alle weiteren Abhängigkeiten (Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, OpenCV) sind im Docker-Image enthalten, eine lokale ROS-Installation ist nicht nötig.
+Beim ersten Mal wird das Image gebaut (ca. 10 min). Danach werden die Pakete gebaut, die Simulation und der Regler gestartet, die Startpose angefahren und geregelt. Rund 20 s nach dem Start beginnt die Bewegung; im Fenster `rqt_image_view` läuft das Debug-Bild mit erkannten Merkmalen und Bildfehler. Beenden mit Strg+C.
 
-## Installation
+| Befehl | Wirkung |
+|---|---|
+| `bash run.sh demo [ibvs\|pbvs] [1-8]` | ein Durchlauf von Startkonfiguration 1–8 (Standard: `ibvs 3`) |
+| `bash run.sh eval --headless` | Evaluierung: 8 Starts × 2 Regler × 4 Verstärkungen, ca. 30 min |
+| `bash run.sh robustness --headless` | Robustheitstests, ca. 15 min |
 
-ZIP entpacken, im Terminal in den entpackten Ordner wechseln und das Image bauen (einmalig):
+Optionen: `--headless` ohne Fenster, `--nvidia` für Linux mit NVIDIA-GPU, `--novnc` für die Anzeige im Browser (Rendering auf der CPU, daher langsamer).
 
-    # Linux
-    docker compose build
+Ergebnisse eigener Läufe liegen danach in `data/results/`, Demo-Läufe in `data/demo/`. Unsere abgegebenen Ergebnisse liegen in [`results/`](results/).
 
-    # Windows / macOS
-    docker compose -f docker-compose.novnc.yml build
+### Einzelschritte von Hand
 
-Gegenüber dem Image der FH sind im `Dockerfile` `python3-matplotlib` (Diagramme der Evaluierung) und `python3-pyqt5` (GUI) ergänzt. Sie werden beim Bauen des Images automatisch installiert. Wer ein älteres Image hat, muss es einmal neu bauen.
+```bash
+docker compose run --rm sim                                    # Container
+cd /ws/student && colcon build --symlink-install && source install/setup.bash
+ros2 launch vs_sim vs_sim.launch.py target:=feature            # Terminal 1
+ros2 run vs_ibvs servo_node                                    # Terminal 2 (startet gesperrt)
+ros2 run vs_pbvs servo_node                                    # Terminal 3 (startet gesperrt)
+ros2 run vs_common run_experiment --controller ibvs --start 3  # Terminal 4: anfahren und regeln
+ros2 run vs_common evaluate --analyze-only                     # nur auswerten
+```
 
-## Programm starten
+Weitere Terminals: `docker exec -it $(docker ps -qf ancestor=vs-sim:jazzy | head -1) bash`.
 
-**1. Container starten**
-
-    # Linux (X11)
-    xhost +local:docker
-    docker compose run --rm sim              # NVIDIA-GPU: docker compose run --rm sim-nvidia
-
-    # Windows / macOS (GUI im Browser)
-    docker compose -f docker-compose.novnc.yml up -d novnc
-    docker compose -f docker-compose.novnc.yml run --rm sim
-    # danach im Browser http://localhost:8080/vnc.html öffnen
-
-**2. Simulation starten** (im Container)
-
-    ros2 launch vs_sim vs_sim.launch.py
-    # falls über Browser: ros2 launch vs_sim vs_sim.launch.py target:=feature gazebo_gui:=false
-
-**3. Zweites Terminal im selben Container** (für Referenz, Startpose und Regler)
-
-    docker exec -it $(docker ps -qf ancestor=vs-sim:jazzy | head -1) bash
-
-**4. Referenzbild aufnehmen und Startkonfiguration anfahren** (im zweiten Terminal)
-
-    ros2 run vs_sim capture_reference --target feature
-    ros2 run vs_sim go_to_start --target feature --start 3
-
-**5. Unsere Lösung bauen und starten** (im zweiten Terminal)
-
-    cd /ws/student && colcon build --symlink-install && source install/setup.bash
-
-    # IBVS
-    ros2 run vs_ibvs <knoten></knoten>
-
-    # PBVS
-    ros2 run vs_pbvs servo_node --ros-args -p autostart:=true             # regelt sofort los
-    ros2 run vs_pbvs servo_node                                           # startet gesperrt (IDLE)
-    ros2 service call /pbvs/enable std_srvs/srv/SetBool "{data: true}"    # neuer Durchlauf
-    ros2 service call /pbvs/enable std_srvs/srv/SetBool "{data: false}"   # stoppen
-    ros2 topic echo /pbvs/status                                          # SERVOING -> CONVERGED
-    # Parameter z. B. -p gain:=0.5 -p dry_run:=true (Trockenlauf, sendet q̇ = 0)
-
-Die Regler starten gesperrt und senden dann nichts. So können beide gleichzeitig laufen, freigegeben wird immer nur einer. Nach einem Durchlauf (`CONVERGED` oder `STOPPED_*`) startet `enable true` einen neuen, ohne den Node neu zu starten.
-
-    # Einen Durchlauf ausführen und aufzeichnen (fährt die Startpose selbst an, Regler muss laufen)
-    ros2 run vs_common run_experiment --controller pbvs --start 3 --gain 0.3
-    # -> data/results/runs/pbvs_S3_combined_gain0.30.csv, Kamerabahn live in RViz auf /vs/trajectory
-
-    # Evaluierung: 8 Starts × laufende Regler × λ (0.1 0.3 0.6 1.0), danach Kennzahlen und Diagramme
-    ros2 run vs_common evaluate
-    ros2 run vs_common evaluate --controllers pbvs --gains 0.3 --starts 1-8   # Auswahl
-    ros2 run vs_common evaluate --skip-existing    # abgebrochene Evaluierung fortsetzen
-    ros2 run vs_common evaluate --analyze-only     # nur auswerten (geht auch ohne ROS)
-    # -> data/results/summary.csv, summary_by_gain.csv, plots/
-
-**6. Kamerabild live ansehen**
-
-`vs_sim.launch.py` öffnet `rqt_image_view` mit `/camera/image_raw`. Das Debug-Bild der Regler (erkannte Merkmale, Sollpunkte, Fehler) lässt sich im selben Fenster über die Topic-Auswahl umschalten (PBVS: `/pbvs/debug_image`). Ein weiteres Fenster öffnet man im zweiten Terminal mit `ros2 run rqt_image_view rqt_image_view`. Unter Linux und WSL erscheint es als normales Fenster, unter Windows ohne WSLg und unter macOS im Browser (noVNC, siehe Schritt 1).
-
-macOS (Apple Silicon): Funktionstest der Simulation ohne GUI mit `./run_headless_test.sh`.
+Die Regler starten gesperrt (`IDLE`) und senden nichts, deshalb können beide gleichzeitig laufen. Freigabe mit `ros2 service call /ibvs/enable std_srvs/srv/SetBool "{data: true}"`, Zustand auf `/ibvs/status` (PBVS analog). Parameter z. B. `--ros-args -p gain:=0.5 -p dry_run:=true`.
 
 ## Projektstruktur
 
-    student_ws/src/
-      vs_common/            gemeinsam: Merkmale, Matching, Pose (PnP), Evaluierung
-      vs_ibvs/              IBVS-Regler (Rainhard Wipp)
-      vs_pbvs/              PBVS-Regler (Merle <Nachname></nachname>)
-    vs_sim/                 Simulationspaket der FH (unverändert)
-    Dockerfile, docker-compose*.yml, docker/, run_headless_test.sh
-                            Docker-Setup der FH (Dockerfile: + python3-matplotlib, python3-pyqt5)
-    data/                   im Container ~/vs_data: Referenz (capture_reference), reference_check/ (Kontrollbilder
-                            der Referenzmerkmale), snapshots/ (werden zur Laufzeit erzeugt, nicht im Git)
-    docs/                   Bilder aus der FH-Dokumentation
-    results/                Evaluierung (Rohdaten, Plots, Tabellen)
-    README_FH.md            Original-README der FH
+```
+run.sh                     Start mit einem Befehl
+student_ws/src/
+  vs_common/               gemeinsam: Merkmale, Pose (PnP), Jacobi-Matrix, Evaluierung, Robustheit
+  vs_ibvs/                 IBVS-Regler
+  vs_pbvs/                 PBVS-Regler
+results/                   Evaluierung: Rohdaten (runs/), Kennzahlen, Diagramme, Robustheit
+praesentation/             Folien
+vs_sim/, Dockerfile, docker*, run_headless_test.sh, README_FH.md, docs/
+                           Simulationsumgebung der FH
+```
+
+Die Simulationsumgebung der FH ist unverändert, mit einer Ausnahme: Im `Dockerfile` sind `python3-matplotlib` (Diagramme) und `python3-pyqt5` (Anzeige) ergänzt. Die ROS-Abhängigkeiten stehen in den `package.xml` der Pakete.
 
 ## Methode
 
-### Merkmalsextraktion und Pose (gemeinsam)
+### Merkmale und Pose (gemeinsam)
 
-Code in `vs_common`:
+- **Referenz** (`reference.py`): Kamerabild in der Sollpose (`vs_common/config/feature_reference.png`) und die vier einmal angeklickten Tafelecken. Die Homographie Ecken → Tafel gibt jedem SIFT-Merkmal seine 3D-Koordinate (X, Y, 0) in mm.
+- **Merkmale** (`features.py`): SIFT, Brute-Force-Matching (L2) mit Cross-Check, Deskriptordistanz < 200.
+- **Pose** (`pose_estimation.py`): `solvePnPRansac` (3 px), danach Verfeinerung mit Levenberg-Marquardt. Unter 15 Inliern oder 40 % Inlier-Anteil gilt die Pose als unzuverlässig.
 
-- **Referenz** (`reference.py`): Das Referenzbild ist das Kamerabild in der Sollpose (`capture_reference --target feature`, 0,30 m senkrecht über der Tafel) und liegt in `vs_common/config/feature_reference.png`. Die vier Tafelecken wurden darin einmal angeklickt (`feature_corners.yaml`). Über die Homographie Ecken → Tafel (200 × 150 mm) erhält jedes SIFT-Merkmal auf der Tafel seine 3D-Koordinate (X, Y, 0).
-- **Merkmale** (`features.py`): SIFT im Kamerabild, Brute-Force-Matching (L2) mit Cross-Check, Deskriptordistanz < 200.
-- **Pose** (`pose_estimation.py`): 2D-3D-Korrespondenzen → `solvePnPRansac` (3 px) → Verfeinerung mit Levenberg-Marquardt. Unter 15 Inliern oder 40 % Inlier-Anteil gilt die Pose als unzuverlässig, dann wird q̇ = 0 gesendet.
-- **Roboter** (`robot.py`): Die Jacobi-Matrix der Kette `world → camera_optical_frame` (aus `/robot_description`) enthält die Hand-Auge-Transformation. q̇ = Jᵀ(JJᵀ + λ_d²I)⁻¹ V mit λ_d = 0,01.
+**Warum SIFT und Keypoint-Matching?** Die Tafel ist texturiert, SIFT liefert dort einige hundert Merkmale und ist robust gegen Drehung, Maßstab und Helligkeit. Viele Merkmale statt vier Ecken mitteln das Rauschen heraus, und bei Teilverdeckung bleiben genug übrig. Marker wären einfacher, die Aufgabenstellung für KL nennt aber Merkmalsextraktion und Matching. Es wird kein Deep Learning verwendet.
 
 ### IBVS
 
-Regelfehler `e = s − s*` in normierten Bildkoordinaten, Interaktionsmatrix `L` mit der Tiefe der Punkte aus der Pose, Regelgesetz `v = −λ · L⁺ · e`. Die Kamerageschwindigkeit wird über die Jacobi-Matrix des UR5e in Gelenkgeschwindigkeiten umgerechnet. <Begründung der Wahl, Verstärkung>
+Mit normierten Bildkoordinaten `s` (aus Pixeln über `cv2.undistortPoints`) und den Sollpunkten `s*` aus dem Referenzbild:
+
+```
+e = s − s*            ṡ = L · v_c            v_c = −λ · L⁺ · e
+```
+
+`L` ist die Interaktionsmatrix (2N × 6) aller Inlier-Punkte. Die Tiefe Z jedes Punkts stammt aus der aktuellen PnP-Pose; die Pose geht **nicht** in den Fehler ein. `v_c` ist die Kamerageschwindigkeit im Kamera-KS.
 
 ### PBVS
 
-Code in `vs_pbvs` (`servoing.py`, `servo_node.py`). Sollpose und Istpose werden mit derselben Pose-Schätzung bestimmt (Sollpose aus dem Referenzbild), die Ground Truth wird nicht verwendet.
+Sollpose und Istpose werden mit derselben Pose-Schätzung bestimmt. Fehler: Position im Tafel-KS `t* − t`, Drehfehler `θu` aus `R_wcᵀ R*`. Regelgesetz: `v = λ · R_wcᵀ (t* − t)`, `ω = λ · θu`. Die Kamera fährt auf einer Geraden zur Sollpose.
 
-- Fehler: Kameraposition im Tafel-KS t* − t, Rotationsfehler θu aus R_wcᵀ R* (Kamera-KS)
-- Regelgesetz: v = λ · R_wcᵀ (t* − t), ω = λ · θu, die Kamera fährt auf einer Geraden zur Sollpose
-- Begrenzung: Übersteigt |v| oder |ω| die Grenze, wird der ganze Twist mit einem Faktor skaliert (Richtung bleibt erhalten), danach max |q̇_i|
-- Sicherheit: Tafel länger als `lost_timeout` nicht erkannt → `STOPPED_LOST`; Gelenk nahe der Grenze oder σ_min(J) < 0,02 → `STOPPED_SAFETY`; keine Kamerabilder → q̇ = 0
-- Konvergenz: mittlerer Fehler über 10 Bilder < 2 mm und < 0,5° → `CONVERGED`
+### Von der Kamera zum Roboter
 
-### Gewählte Parameter
+`robot.py` bildet aus `/robot_description` die Jacobi-Matrix der Kette `world → camera_optical_frame`. Die **Hand-Auge-Transformation** (Flansch → Kamera) ist Teil dieser Kette. Gelenkgeschwindigkeiten: `q̇ = Jᵀ (J Jᵀ + λ_d² I)⁻¹ v_c` mit Dämpfung λ_d = 0,01, gesendet auf `/forward_velocity_controller/commands`.
 
-| Parameter (PBVS) | Wert | Begründung |
+### Sicherheit
+
+| Situation | Verhalten |
+|---|---|
+| Tafel nicht zuverlässig erkannt | sofort q̇ = 0; nach 1 s Abbruch (`STOPPED_LOST`) |
+| Gelenk näher als 0,1 rad an der Grenze und in Richtung Grenze | q̇ = 0, `STOPPED_SAFETY` |
+| Singularität (kleinster Singulärwert von J < 0,02) | q̇ = 0, `STOPPED_SAFETY` |
+| keine Kamerabilder seit 1 s, Strg+C | q̇ = 0 |
+
+**Warum anhalten statt weiterfahren oder suchen?** Ohne Erkennung gibt es keine Information, in welche Richtung richtig wäre. Blindes Weiterfahren kann in Gelenkgrenzen oder Hindernisse führen, auch Zurückfahren ist eine Bewegung ohne Rückmeldung. Stehenbleiben ist in jedem Fall sicher, und bei kurzen Aussetzern regelt der Roboter danach einfach weiter.
+
+### Parameter
+
+| Parameter | Wert | Begründung |
 |---|---|---|
-| `gain` λ | 0,3 1/s | <Begründung nach Evaluierung> |
+| `gain` λ | 0,3 1/s | siehe Verstärkungsstudie: ruhig und in etwa 12 s im Ziel |
 | `max_linear_speed` / `max_angular_speed` | 0,05 m/s / 0,3 rad/s | ruhige Bewegung, Tafel bleibt im Bild |
-| `max_joint_speed` | 0,5 rad/s | |
+| `max_joint_speed` | 0,5 rad/s | weit unter den Grenzen des UR5e |
 | `joint_limit_margin` / `sigma_min_stop` | 0,1 rad / 0,02 | Sicherheitsabstand |
-| `tol_translation` / `tol_rotation_deg` / `settle_frames` | 2 mm / 0,5° / 10 | Einzelposen schwanken, daher Mittelwert |
+| `lost_timeout` | 1 s | überbrückt kurze Aussetzer, hält sonst dauerhaft an |
+| PBVS `tol_translation` / `tol_rotation_deg` | 2 mm / 0,5° | gemittelt über `settle_frames` = 10 Bilder |
+| IBVS `tol_image_px` | 2 px | gemittelt über 10 Bilder |
 
-<IBVS-Parameter>
+Alle Grenzen wirken so, dass die Richtung erhalten bleibt (ein gemeinsamer Faktor für den ganzen Vektor).
 
-## Evaluierung und Ergebnisse
+## Evaluierung
 
-Beide Regler laufen auf denselben Startkonfigurationen S1–S8 mit denselben Abbruchkriterien. Verglichen werden Erfolg, Konvergenzzeit, Endfehler und der Verlauf des Fehlers. Als Fehlermaß dient `/ground_truth/pose_error`; die Ground-Truth-Topics werden **nicht** in der Regelung verwendet, sondern nur zum Anfahren der Startposen und zur Auswertung (`vs_common/experiment.py`). Die Regler-Nodes abonnieren keine Ground-Truth-Topics, sie veröffentlichen ihre Werte pro Bild auf `/<regler>/state` (Format in `vs_common/state.py`). Pro Regler wird zusätzlich der Einfluss der Verstärkung auf Konvergenz und Bewegungsverhalten untersucht.
+`vs_common/evaluate.py` fährt alle Durchläufe automatisch, zeichnet pro Kamerabild eine Zeile auf und berechnet Kennzahlen und Diagramme. Die Ground Truth wird **nur** zum Anfahren der Startposen und zur Auswertung verwendet (`experiment.py`); die Regler abonnieren keine Ground-Truth-Topics. Die Startkonfigurationen S1–S8 sind die vorgegebenen der FH (`vs_sim/config/targets.yaml`).
 
-<Beschreibung der Versuche, Verweis auf `results/`, Ergebnisse, Vergleich IBVS gegen PBVS, besondere Fälle wie S7 (170° Drehung um die optische Achse)>
+**Erfolg:** Der Regler meldet `CONVERGED` und der echte Endfehler ist kleiner als **5 mm und 1°**. 5 mm bei 30 cm Abstand entsprechen etwa 9 px im Bild: klar erreicht oder klar verfehlt, mit Reserve zur Streuung der Pose-Schätzung.
+
+### Ergebnisse
+
+Mittelwerte über die erfolgreichen Durchläufe (Quelle: `results/summary_by_gain.csv`):
+
+| Regler | λ [1/s] | Erfolg | t [s] | e_t [mm] | e_r [°] | Merkmalsfehler [px] |
+|---|---|---|---|---|---|---|
+| IBVS | 0,1 | 7/8 | 36,0 | 2,84 | 0,56 | 3,23 |
+| IBVS | 0,3 | 7/8 | 12,2 | 2,72 | 0,53 | 3,09 |
+| IBVS | 0,6 | 7/8 | 6,6 | 2,53 | 0,49 | 2,91 |
+| IBVS | 1,0 | 7/8 | 4,7 | 2,30 | 0,44 | 2,63 |
+| PBVS | 0,1 | 8/8 | 43,8 | 1,31 | 0,38 | 2,03 |
+| PBVS | 0,3 | 8/8 | 15,0 | 1,26 | 0,37 | 1,94 |
+| PBVS | 0,6 | 8/8 | 8,2 | 1,17 | 0,34 | 1,82 |
+| PBVS | 1,0 | 8/8 | 5,8 | 1,11 | 0,32 | 1,69 |
+
+![Vergleich pro Startkonfiguration](results/plots/vergleich_starts_gain0.30.png)
+
+![Einfluss der Verstärkung](results/plots/vergleich_verstaerkung.png)
+
+![Trajektorien im Bild](results/plots/trajektorien_bild_gain0.30.png)
+
+![Kamerabahnen](results/plots/trajektorien_3d_gain0.30.png)
+
+Pro Durchlauf liegt in `results/plots/runs/` ein Diagramm mit Regelfehler, Merkmalsfehler, Geschwindigkeitsvorgaben, Merkmalstrajektorie und 3D-Bahn.
+
+### Diskussion
+
+**Einfluss von λ.** Der Fehler fällt exponentiell, die Zeit sinkt etwa mit 1/λ. Bei hohem λ greift zu Beginn die Geschwindigkeitsbegrenzung, deshalb wird es von 0,1 auf 1,0 nicht ganz zehnmal schneller. Die Gelenkbeschleunigung steigt mit λ. Geschwungen hat in der Simulation keiner der Regler. Der etwas kleinere Endfehler bei hohem λ kommt vom Abbruchkriterium: Während der 10 Bilder der Mittelung nähert sich der Roboter weiter an.
+
+**IBVS gegen PBVS.** PBVS erreicht alle acht Starts. Die Endfehler sind nur eingeschränkt vergleichbar, weil die Abbruchkriterien verschieden sind (2 mm / 0,5° gegen 2 px). IBVS führt die Bildpunkte fast gerade, PBVS führt die Kamera gerade und die Bildpunkte auf Bögen.
+
+**S6 (90° um die optische Achse).** Gerade Linien im Bild kann die Kamera bei einer Drehung nur erreichen, indem sie zurückweicht (Camera Retreat): Die IBVS-Bahn ist 5,2-mal so lang wie die Luftlinie. Dafür bleibt die Tafel mindestens 82 px vom Bildrand entfernt, bei PBVS nur 12 px.
+
+**S7 (170°).** IBVS scheitert bei jedem λ: Die Sollrichtungen im Bild zeigen fast durch die Bildmitte, die Kamera weicht zurück, bis der Arm nahe an eine Singularität kommt (`STOPPED_SAFETY`). Weil die Geschwindigkeitsbegrenzung dabei dauernd aktiv ist, hat λ keinen Einfluss. PBVS löst S7 problemlos.
+
+**Grenzen des Ansatzes.** Beide Regler brauchen eine texturierte, ebene und bekannte Tafel. IBVS braucht eine Tiefenschätzung und versagt bei großen Drehungen um die optische Achse; PBVS hängt direkt von der Genauigkeit der Pose und der Kamerakalibrierung ab und achtet nicht darauf, ob das Ziel im Bild bleibt. Jede Konfiguration wurde einmal gefahren, die Werte zeigen also keine Streuung.
+
+## Robustheit
+
+Der Node `disturb` verändert das Kamerabild, die Regler bleiben unverändert (nur das Bild-Topic ist umgeleitet). Start S3, λ = 0,3, ein Durchlauf pro Bedingung und Regler. Tabelle: `results/robustness/robustness.csv`.
+
+![Robustheit](results/robustness/robustness.png)
+
+| Störung | PBVS | IBVS |
+|---|---|---|
+| Helligkeit 150 % und 50 %, Schattenverlauf bis 20 %, Rauschen σ = 20 | erreicht | erreicht |
+| 25 % und 50 % der Tafelbreite verdeckt | erreicht | erreicht |
+| Bild 0,5 s schwarz (während der Regelung) | angehalten, danach erreicht | angehalten, danach erreicht |
+| Start in 60 cm und 70 cm Abstand | erreicht | erreicht |
+| Helligkeit 15 % | `STOPPED_LOST` | `STOPPED_LOST` |
+| 75 % verdeckt | `STOPPED_LOST` | `STOPPED_LOST` |
+| Bild dauerhaft schwarz | `STOPPED_LOST` | `STOPPED_LOST` |
+
+In allen Bildern ohne gültige Pose war die gesendete Gelenkgeschwindigkeit 0. Die Grenzen sind bei beiden Reglern gleich, weil sie sich die Merkmalserkennung teilen: Bei sehr dunklem Bild findet SIFT zu wenige Merkmale, bei 75 % Verdeckung bleiben weniger als 15 Inlier. Die Anzahl der Inlier sinkt von etwa 200 auf 120–150 bei Rauschen, Dunkelheit und Verdeckung, die Genauigkeit bleibt dabei fast gleich. Bei größerem Abstand steigt der Endfehler von IBVS (bis 4,3 mm), bleibt aber innerhalb der Toleranz. Die Störungen werden im Bild erzeugt, nicht in der Beleuchtung der Simulation.
 
 ## Quellen und Hilfsmittel
 
-- Eigene Hausübungen HÜ 2 (Pose Estimation) und HÜ 3 (IBVS) aus diesem Lehrveranstaltungsblock, öffentliches Repo "MVSR". Der Code wurde für die Simulation angepasst (Einheiten, 3D-Punkte aus der Sollpose, Regelschleife in ROS 2).
-- Simulationsumgebung der FH (`vs_sim`, Docker-Setup).
-- F. Chaumette, S. Hutchinson: Visual Servo Control, Part I und II (IEEE Robotics & Automation Magazine, 2006/2007).
-- OpenCV, NumPy, ROS 2 Jazzy.
-- <Weitere Quellen und Hilfsmittel, auch KI-Tools, angeben>
-
-## Autoren
-
-Rainhard Wipp, Merle <Nachname></nachname>
-
----
-
-## Arbeitsstand (vor der Abgabe entfernen)
-
-Mindestanforderungen laut Angabe, Variante KL:
-
-- [ ] Extraktion der Bildmerkmale mit klassischen Bildverarbeitungsverfahren (`vs_common`)
-- [ ] Klassisches Visual-Servoing-Regelgesetz: IBVS (`vs_ibvs`, Rainhard) und PBVS (`vs_pbvs`, Merle; Regelkreis fertig, Evaluierung offen)
-- [ ] Begründung der gewählten Merkmale und des Regelansatzes
-- [ ] Untersuchung des Einflusses der Reglerparameter (z. B. Verstärkung) auf Konvergenz und Bewegungsverhalten, je Regler
-- [ ] Keine Deep-Learning- oder Foundation-Model-Verfahren für die Merkmalsextraktion
-- [ ] Vergleich IBVS/PBVS auf S1–S8 (`vs_common`, Evaluierung)
-  Abgabe: ZIP über Moodle, benannt `MVSR-Lab_Visual-Servoing_KL_<Nachname1>_<Nachname2>.zip`, mit Code, README, Folien (PowerPoint) und Demovideo. Die README muss die Inbetriebnahme allein erklären (Test mit einem frischen Klon). Kein auskommentierter oder ungenutzter Code.
+- Eigene Hausübungen HÜ 2 (Pose Estimation) und HÜ 3 (IBVS) dieser Lehrveranstaltung (GitHub `Raini20/MVSR`), für die Simulation angepasst
+- Simulationsumgebung der FH: `TW-Robotics/MVSR`, `Lab/VisualServoing`
+- F. Chaumette, S. Hutchinson: Visual Servo Control, Part I und II, IEEE Robotics & Automation Magazine, 2006/2007
+- D. Lowe: Distinctive Image Features from Scale-Invariant Keypoints, IJCV 2004
+- Bibliotheken: OpenCV, NumPy, Matplotlib, PyYAML, ROS 2 Jazzy, Gazebo Harmonic
+- KI-Hilfsmittel: Claude (Anthropic) zur Unterstützung bei Programmierung, Fehlersuche, Auswertung und Dokumentation
