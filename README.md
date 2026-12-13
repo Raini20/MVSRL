@@ -116,6 +116,30 @@ Sollpose und Istpose werden mit derselben Pose-Schätzung bestimmt. Fehler: Posi
 
 Alle Grenzen wirken so, dass die Richtung erhalten bleibt (ein gemeinsamer Faktor für den ganzen Vektor).
 
+### Rechenzeit und Reglerfrequenz
+
+Der Regler hat keinen eigenen Takt: **Jedes verarbeitete Kamerabild** ergibt einen Geschwindigkeitsbefehl. Schneller zu regeln wäre sinnlos, weil neue Information nur mit den Bildern kommt (30 Hz). Der `forward_velocity_controller` läuft mit 500 Hz und hält den letzten Befehl bis zum nächsten.
+
+| Im Regelkreis (alle Läufe der Evaluierung) | IBVS | PBVS |
+|---|---|---|
+| Rechenzeit pro Bild, Median / 95 % | 30 / 35 ms | 31 / 38 ms |
+| erreichte Reglerfrequenz im Mittel | 27 Hz | 28 Hz |
+| ausgelassene Bilder | 10 % | 9 % |
+
+Die Rechenzeit liegt knapp unter dem Bildabstand von 33 ms. Dauert ein Bild länger, wird eines übersprungen und der alte Befehl gilt 67 ms. **Reicht das?** Zwischen zwei Befehlen bewegt sich die Kamera höchstens 1,9 mm (0,05 m/s × 37 ms) und dreht sich 0,6°, und für λ = 0,3 ist λ·T = 0,01: Die Abtastung ist sehr viel schneller als die Regelung selbst (Zeitkonstante 1/λ ≈ 3 s). Erst bei großem λ wird sie zum Problem (siehe [Wahl von λ](#wahl-von-λ)).
+
+**Vergleich der Detektoren** auf je einem Kamerabild pro Start S1–S8 (Median aus 30 Wiederholungen, Ryzen 9 5900X, `ros2 run vs_common timing`, Werte in `results/timing/`):
+
+| Detektor | Merkmale + Matching + Pose | Inlier | brauchbare Bilder | Posenfehler |
+|---|---|---|---|---|
+| SIFT | 35 + 0,3 + 1,0 = **36 ms** | 156 | 8/8 | **2,2 mm** |
+| AKAZE | 24 + 0,2 + 1,5 = 26 ms | 107 | 8/8 | 3,8 mm |
+| ORB | 3 + 1,2 + 1,7 = 6 ms | 329 | 6/8 | 3,5 mm |
+
+![Rechenzeit](results/timing/timing.png)
+
+Fast die ganze Zeit steckt in der Merkmalsextraktion. **Wir bleiben bei SIFT:** Es ist hier am genauesten und liefert auf allen Bildern eine brauchbare Pose (Fehler < 10 mm), und 27 Hz reichen für unsere Geschwindigkeiten. ORB wäre sechsmal schneller, versagt aber auf zwei der acht Bilder. Die Schwellen für Referenzauswahl und Matching sind auf SIFT abgestimmt; ORB und AKAZE wurden nicht eigens optimiert.
+
 ## Evaluierung
 
 `vs_common/evaluate.py` fährt alle Durchläufe automatisch, zeichnet pro Kamerabild eine Zeile auf und berechnet Kennzahlen und Diagramme. Die Ground Truth wird **nur** zum Anfahren der Startposen und zur Auswertung verwendet (`experiment.py`); die Regler abonnieren keine Ground-Truth-Topics. Die Startkonfigurationen S1–S8 sind die vorgegebenen der FH (`vs_sim/config/targets.yaml`).

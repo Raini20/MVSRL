@@ -1,0 +1,4 @@
+detector,reference_features,detect_ms,match_ms,pose_ms,total_ms,keypoints,inliers,usable_frames,frames,error_mm
+SIFT,311,34.7,0.3207,0.99,35.99,335.2,155.9,8,8,2.195
+ORB,834,2.828,1.209,1.654,5.69,994.6,328.6,6,8,3.512
+AKAZE,298,24.46,0.1745,1.486,26.12,261.4,107.2,8,8,3.847

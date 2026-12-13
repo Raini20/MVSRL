@@ -1,0 +1,3 @@
+controller,frames,compute_ms_median,compute_ms_p95,rate_hz_mean,skipped_share
+ibvs,15890,29.74,34.81,27.27,0.09952
+pbvs,19589,30.51,37.62,27.6,0.08702

@@ -31,6 +31,7 @@ setup(
             'evaluate = vs_common.evaluate:main',
             'disturb = vs_common.disturb:main',
             'robustness = vs_common.robustness:main',
+            'timing = vs_common.timing:main',
         ],
     },
 )

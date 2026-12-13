@@ -6,6 +6,7 @@
     plot_errors_over_time  Verlauf von Positions- und Orientierungsfehler pro Startkonfiguration
     plot_gain_study        Einfluss von λ: Konvergenzzeit, Endfehler, Fehlerverlauf, Ruck
     plot_robustness        Endfehler und Konvergenzzeit unter Störungen
+    plot_timing            Rechenzeit pro Detektor und im Regelkreis
 
 Alle Vergleichsdiagramme zeigen beide Regler übereinander bzw. nebeneinander.
 """
@@ -418,6 +419,52 @@ def plot_robustness(table, out_path):
     axes[0].invert_yaxis()
     controller_legend(fig, controllers)
     fig.tight_layout(rect=(0, 0.06, 1, 0.96))
+    os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    fig.savefig(out_path, dpi=dpi)
+    plt.close(fig)
+
+
+# ---------------------------------------------------------------------- Rechenzeit
+def plot_timing(detectors, compute_times, frame_period_ms, out_path):
+    """
+    Links die Zeit pro Verarbeitungsschritt je Detektor, rechts die Rechenzeit im Regelkreis.
+
+    :param detectors: Zeilen von timing.detector_benchmark
+    :param compute_times: dict Regler -> Rechenzeit jedes Bilds [ms]
+    :param frame_period_ms: Abstand zweier Kamerabilder [ms]
+    :param out_path: Zieldatei
+    """
+    fig, (ax, ax_loop) = plt.subplots(1, 2, figsize=(14, 5.5))
+    fig.suptitle("Rechenzeit pro Kamerabild", fontsize=14)
+
+    labels = [row["detector"] for row in detectors]
+    bottom = np.zeros(len(detectors))
+    for key, label, color in [("detect_ms", "Merkmale", "0.35"), ("match_ms", "Matching", "0.6"),
+                              ("pose_ms", "Pose (RANSAC + LM)", "0.8")]:
+        values = np.array([row[key] for row in detectors])
+        ax.bar(labels, values, bottom=bottom, color=color, label=label)
+        bottom += values
+    for i, row in enumerate(detectors):
+        ax.text(i, bottom[i], f"{row['total_ms']:.0f} ms\n{row['usable_frames']}/{row['frames']} "
+                f"Bilder\n{row['error_mm']:.1f} mm", ha="center", va="bottom", fontsize=9)
+    ax.axhline(frame_period_ms, color="#c2185b", ls="--", label="Bildabstand (30 Hz)")
+    ax.set_ylim(0, max(bottom.max(), frame_period_ms) * 1.45)
+    ax.set_ylabel("Zeit [ms]")
+    ax.set_title("Vergleich der Detektoren (brauchbare Bilder, Posenfehler)", fontsize=11)
+    ax.legend(fontsize=9)
+
+    upper = max(np.percentile(times, 99.5) for times in compute_times.values())
+    bins = np.linspace(0, upper, 60)
+    for controller, times in compute_times.items():
+        ax_loop.hist(times, bins=bins, histtype="step", lw=2,
+                     color=CONTROLLER_COLORS[controller], label=controller.upper())
+    ax_loop.axvline(frame_period_ms, color="#c2185b", ls="--", label="Bildabstand (30 Hz)")
+    ax_loop.set_xlabel("Rechenzeit [ms]")
+    ax_loop.set_ylabel("Anzahl Bilder")
+    ax_loop.set_title("Im Regelkreis, alle Läufe der Evaluierung", fontsize=11)
+    ax_loop.legend(fontsize=9)
+
+    fig.tight_layout()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     fig.savefig(out_path, dpi=dpi)
     plt.close(fig)
