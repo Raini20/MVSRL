@@ -346,15 +346,19 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
         ax.set_xlabel("λ [1/s]")
         ax.set_ylabel(label)
         ax.set_title(title, fontsize=11)
-        ax.set_xticks(gains)
+        ax.set_xscale("log")   # λ über mehr als zwei Größenordnungen
+        ax.set_xticks(gains, [f"{g:g}" for g in gains])
+        ax.minorticks_off()
         ax.grid(alpha=0.3)
 
     # Fehlerverlauf eines Beispielstarts
     ax = axes[1, 0]
     # mm, Beschriftungen versetzt, damit sie sich nicht decken
     label_heights = [40.0, 20.0, 10.0, 5.0]
+    # nur ein Teil der λ, sonst verdecken sich die Kurven
+    shown = [g for g in gains if g in (0.1, 0.3, 1.0, 5.0)] or gains
     for controller in controllers:
-        for k, g in enumerate(gains):
+        for k, g in enumerate(shown):
             match = [r for r in runs
                      if r["controller"] == controller and r["start"] == example_start
                      and math.isclose(r["gain"], g) and r["data"]]
