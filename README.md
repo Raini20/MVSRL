@@ -32,7 +32,7 @@ Beim ersten Mal wird das Image gebaut (ca. 10 min). Rund 20 s nach dem Start beg
 | `bash run.sh demo ibvs 3` | ein Durchlauf mit IBVS oder `pbvs` von Startkonfiguration 1–8 |
 | `bash run.sh demo both 6` | erst IBVS, dann PBVS vom selben Start, beide Bahnen übereinander |
 | `bash run.sh eval --headless` | Evaluierung: 8 Starts × 2 Regler × 8 Verstärkungen, ca. 45 min |
-| `bash run.sh robustness --headless` | Robustheitstests, ca. 15 min |
+| `bash run.sh robustness --headless` | Robustheitstests, ca. 6 min |
 
 Optionen: `--headless` ohne Fenster, `--nvidia` für Linux mit NVIDIA-GPU, `--novnc` für die Anzeige im Browser (Rendering auf der CPU, daher langsamer). Eigene Ergebnisse landen in `data/`, unsere abgegebenen liegen in [`results/`](results/).
 
@@ -77,7 +77,7 @@ e = s − s*            ṡ = L · v_c            v_c = −λ · L⁺ · e
 
 | Parameter | Wert | Begründung |
 |---|---|---|
-| `gain` λ | 0,3 1/s | ruhig, in 12–15 s im Ziel, viel Reserve (siehe [Wahl von λ](#wahl-von-λ)) |
+| `gain` λ | 2 1/s | in 2–11 s im Ziel, höheres λ bringt kaum noch Zeit (siehe [Wahl von λ](#wahl-von-λ)) |
 | `max_linear_speed` / `max_angular_speed` | 0,05 m/s / 0,3 rad/s | ruhige Bewegung, Tafel bleibt im Bild |
 | `max_joint_speed` | 0,5 rad/s | weit unter den Grenzen des UR5e |
 | `joint_limit_margin` / `sigma_min_stop` | 0,1 rad / 0,02 | Sicherheitsabstand |
@@ -100,27 +100,27 @@ Mittelwerte über die erfolgreichen Durchläufe (`results/summary_by_gain.csv`).
 | λ [1/s] | IBVS t [s] | IBVS e_t [mm] | IBVS e_r [°] | PBVS t [s] | PBVS e_t [mm] | PBVS e_r [°] |
 |---|---|---|---|---|---|---|
 | 0,1 | 36,0 | 2,84 | 0,56 | 43,8 | 1,31 | 0,38 |
-| **0,3** | **12,2** | **2,72** | **0,53** | **15,0** | **1,26** | **0,37** |
+| 0,3 | 12,2 | 2,72 | 0,53 | 15,0 | 1,26 | 0,37 |
 | 0,6 | 6,6 | 2,53 | 0,49 | 8,2 | 1,17 | 0,34 |
 | 1 | 4,7 | 2,30 | 0,44 | 5,8 | 1,11 | 0,32 |
-| 2 | 3,5 | 1,93 | 0,37 | 4,3 | 0,90 | 0,25 |
+| **2** | **3,5** | **1,93** | **0,37** | **4,3** | **0,90** | **0,25** |
 | 5 | 3,1 | 0,57 | 0,11 | 3,8 | 0,33 | 0,07 |
 | 10 | 3,1 | 0,62 | 0,12 | 3,7 | 0,39 | 0,07 |
 | 20 | 3,1 | 1,08 | 0,18 | 3,8 | 0,86 | 0,18 |
 
-![Vergleich pro Startkonfiguration](results/plots/vergleich_starts_gain0.30.png)
+![Vergleich pro Startkonfiguration](results/plots/vergleich_starts_gain2.00.png)
 
-![Trajektorien im Bild](results/plots/trajektorien_bild_gain0.30.png)
+![Trajektorien im Bild](results/plots/trajektorien_bild_gain2.00.png)
 
-![Kamerabahnen](results/plots/trajektorien_3d_gain0.30.png)
+![Kamerabahnen](results/plots/trajektorien_3d_gain2.00.png)
 
-Pro Durchlauf bis λ = 1 liegt in `results/plots/runs/` ein Diagramm mit Regelfehler, Merkmalsfehler, Geschwindigkeiten, Merkmalstrajektorie und 3D-Bahn.
+Die Vergleichsbilder zeigen λ = 2. Für jeden Durchlauf mit λ = 2 liegt in `results/plots/runs/` ein Diagramm mit Regelfehler, Merkmalsfehler, Geschwindigkeiten, Merkmalstrajektorie und 3D-Bahn.
 
 ### IBVS gegen PBVS
 
 IBVS führt die Bildpunkte fast gerade, PBVS führt die Kamera gerade und die Bildpunkte auf Bögen. PBVS erreicht alle acht Starts. Die Endfehler sind nur eingeschränkt vergleichbar, weil die Abbruchkriterien verschieden sind (2 mm / 0,5° gegen 2 px).
 
-**S6 (90° um die optische Achse).** Gerade Linien im Bild kann die Kamera bei einer Drehung nur erreichen, indem sie zurückweicht (Camera Retreat): Die IBVS-Bahn ist 5,2-mal so lang wie die Luftlinie. Dafür bleibt die Tafel mindestens 82 px vom Bildrand entfernt, bei PBVS nur 12 px.
+**S6 (90° um die optische Achse).** Gerade Linien im Bild kann die Kamera bei einer Drehung nur erreichen, indem sie zurückweicht (Camera Retreat): Die IBVS-Bahn ist 5,1-mal so lang wie die Luftlinie. Dafür bleibt die Tafel mindestens 82 px vom Bildrand entfernt, bei PBVS nur 12 px.
 
 **S7 (170°): Warum IBVS scheitert.** IBVS will jeden Bildpunkt auf gerader Linie zu seinem Ziel bringen. Bei einer Drehung um θ geht diese Linie im Abstand cos(θ/2) an der Bildmitte vorbei, und näher zur Mitte heißt: Kamera weiter weg, ungefähr Z ≈ Z*/cos(θ/2). Für 90° sind das etwa 42 cm, für 170° über 3 m. Der UR5e reicht 85 cm: Nach 9 s ist der Arm fast gestreckt und der Regler stoppt wegen der Singularität (`STOPPED_SAFETY`). Das passiert bei jedem λ von 0,1 bis 20 und auch, wenn man den Lauf einzeln startet. Abhilfe wäre ein hybrides Verfahren (2½D), das die Drehung getrennt regelt.
 
@@ -139,9 +139,9 @@ Beide Regler wurden mit denselben acht Werten gefahren. Der Bereich endet dort, 
 
 Die maximale Gelenkbeschleunigung wächst dabei ständig: von etwa 0,1 rad/s² (λ = 0,3) über 0,4 (λ = 1) und 1,1 (λ = 5) auf über 4 rad/s² (λ = 20).
 
-**Warum bringt großes λ nichts?** Geregelt wird in Schritten von T ≈ 37 ms. Pro Schritt baut der Roboter etwa den Anteil λ·T des Fehlers ab: 1 % bei λ = 0,3, aber 74 % bei λ = 20 und über 100 % (Überschwingen) bei einzelnen längeren Schritten.
+**Warum bringt großes λ nichts?** Geregelt wird in Schritten von T ≈ 37 ms. Pro Schritt baut der Roboter etwa den Anteil λ·T des Fehlers ab: 7 % bei λ = 2, aber 74 % bei λ = 20 und über 100 % (Überschwingen) bei einzelnen längeren Schritten.
 
-**Warum 0,3 und nicht 5?** Die Simulation hat keine Antriebslatenz und kaum Rauschen, ein echter Roboter verzeiht weniger. 0,3 ist bewusst vorsichtig: kleine Beschleunigungen, man kann zuschauen und eingreifen. Wer kürzere Zeiten braucht, nimmt λ = 1 (5–6 s, unter 0,5 rad/s²). Der kleinere Endfehler bei großem λ kommt vor allem vom Abbruchkriterium: Während der 10 Bilder der Mittelung nähert sich der Roboter weiter an.
+**Warum λ = 2?** Unser Kriterium: der kleinste getestete Wert, bei dem beide Regler höchstens 20 % länger brauchen als die kürzeste gemessene Zeit (IBVS 3,5 gegen 3,1 s, PBVS 4,3 gegen 3,7 s; λ = 1 liegt noch über 50 % darüber). Oberhalb davon bremsen die Geschwindigkeitsgrenzen: λ = 5 spart nur noch rund 0,5 s, verlangt aber fast die doppelte Gelenkbeschleunigung (1,1 gegen 0,6 rad/s²). Mit λ·T ≈ 0,07 bleibt viel Abstand zum Schwingen. Einschränkung: Die Simulation hat keine Antriebslatenz und kaum Rauschen, an einem echten Roboter würden wir mit kleinerem λ beginnen. Der noch kleinere Endfehler ab λ = 5 kommt vor allem vom Abbruchkriterium: Während der 10 Bilder der Mittelung nähert sich der Roboter weiter an.
 
 ### Rechenzeit und Reglerfrequenz
 
@@ -153,7 +153,7 @@ Der Regler hat keinen eigenen Takt: **Jedes verarbeitete Kamerabild** ergibt ein
 | erreichte Reglerfrequenz im Mittel | 27 Hz | 28 Hz |
 | ausgelassene Bilder | 10 % | 9 % |
 
-Die Rechenzeit liegt knapp unter dem Bildabstand von 33 ms; dauert ein Bild länger, wird eines übersprungen. **Das reicht:** Zwischen zwei Befehlen bewegt sich die Kamera höchstens 1,9 mm und 0,6°, und mit λ·T = 0,01 ist die Abtastung viel schneller als die Regelung selbst.
+Die Rechenzeit liegt knapp unter dem Bildabstand von 33 ms; dauert ein Bild länger, wird eines übersprungen. **Das reicht:** Zwischen zwei Befehlen bewegt sich die Kamera höchstens 1,9 mm und 0,6°, und mit λ·T ≈ 0,07 ist die Abtastung weiterhin viel schneller als die Regelung selbst.
 
 Vergleich der Detektoren auf je einem Kamerabild pro Start (`ros2 run vs_common timing`, Median aus 30 Wiederholungen, CPU Ryzen 9 5900X, OpenCV ohne CUDA, Werte in `results/timing/`):
 
@@ -169,19 +169,19 @@ Vergleich der Detektoren auf je einem Kamerabild pro Start (`ros2 run vs_common 
 
 ## Robustheit
 
-Der Node `disturb` verändert das Kamerabild, die Regler bleiben unverändert. Start S3, λ = 0,3, ein Durchlauf pro Bedingung und Regler (`results/robustness/robustness.csv`).
+Der Node `disturb` verändert das Kamerabild, die Regler bleiben unverändert. Start S3, λ = 2, ein Durchlauf pro Bedingung und Regler (`results/robustness/robustness.csv`).
 
 | Störung | PBVS | IBVS |
 |---|---|---|
 | Helligkeit 150 % und 50 %, Schattenverlauf bis 20 %, Rauschen σ = 20 | erreicht | erreicht |
 | 25 % und 50 % der Tafelbreite verdeckt | erreicht | erreicht |
-| Bild 0,5 s schwarz (während der Regelung) | angehalten, danach erreicht | angehalten, danach erreicht |
+| Bild 0,5 s schwarz (1 s nach Regelbeginn) | angehalten, danach erreicht | angehalten, danach erreicht |
 | Start in 60 cm und 70 cm Abstand | erreicht | erreicht |
 | Helligkeit 15 %, 75 % verdeckt, Bild dauerhaft schwarz | `STOPPED_LOST` | `STOPPED_LOST` |
 
 ![Robustheit](results/robustness/robustness.png)
 
-In allen Bildern ohne gültige Pose war die gesendete Gelenkgeschwindigkeit 0. Die Grenzen sind bei beiden Reglern gleich, weil sie sich die Merkmalserkennung teilen. Bei größerem Abstand steigt der Endfehler von IBVS bis 4,3 mm, bleibt aber in der Toleranz. Die Störungen werden im Bild erzeugt, nicht in der Beleuchtung der Simulation.
+In allen Bildern ohne gültige Pose war die gesendete Gelenkgeschwindigkeit 0. Die Grenzen sind bei beiden Reglern gleich, weil sie sich die Merkmalserkennung teilen. Bei größerem Abstand steigt der Endfehler von IBVS bis 2,8 mm, bleibt aber in der Toleranz. Die Störungen werden im Bild erzeugt, nicht in der Beleuchtung der Simulation.
 
 ## Grenzen des Ansatzes
 

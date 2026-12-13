@@ -14,7 +14,7 @@ Die Regler-Nodes abonnieren keine Ground-Truth-Topics.
 Während eines Durchlaufs wird die echte Kamerabahn als nav_msgs/Path auf /vs/trajectory
 veröffentlicht (Frame world, in RViz als Path-Display anzeigen).
 
-    ros2 run vs_common run_experiment --controller pbvs --start 3 --gain 0.3
+    ros2 run vs_common run_experiment --controller pbvs --start 3 --gain 2.0
     ros2 run vs_common run_experiment --controller both --start 3   # IBVS, dann PBVS
 
 Erwartet von jedem Regler-Node (Name pbvs bzw. ibvs):
@@ -265,7 +265,7 @@ def main(argv=None):
     ap.add_argument("--controller", choices=CONTROLLERS + ("both",), default="pbvs")
     ap.add_argument("--start", default="1",
                     help="Startkonfiguration 1-8 oder Name, z. B. S3_combined")
-    ap.add_argument("--gain", type=float, default=0.3)
+    ap.add_argument("--gain", type=float, default=2.0)
     ap.add_argument("--timeout", type=float, default=default_timeout, help="s Simulationszeit")
     ap.add_argument("--output", default=RESULTS_DIR, help="Ordner für die CSV-Datei")
     args = ap.parse_args(rclpy.utilities.remove_ros_args(

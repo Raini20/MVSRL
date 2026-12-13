@@ -76,7 +76,7 @@ class Servo(Node):
         self.declare_parameter("snapshot_name", "")
 
         # --- REGLER ---
-        self.declare_parameter("gain", 0.3)               # Verstärkung λ in 1/s
+        self.declare_parameter("gain", 2.0)               # Verstärkung λ in 1/s
         self.declare_parameter("max_linear_speed", 0.05)  # |v| in m/s
         self.declare_parameter("max_angular_speed", 0.3)  # |ω| in rad/s
         self.declare_parameter("max_joint_speed", 0.5)    # max |q̇_i| in rad/s

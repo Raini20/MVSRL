@@ -95,7 +95,7 @@ def generate_launch_description():
                               description="ibvs, pbvs oder both"),
         DeclareLaunchArgument("start", default_value="3",
                               description="Startkonfiguration der Demo, 1-8"),
-        DeclareLaunchArgument("gain", default_value="0.3", description="Verstärkung λ der Demo"),
+        DeclareLaunchArgument("gain", default_value="2.0", description="Verstärkung λ der Demo"),
         DeclareLaunchArgument("gazebo_gui", default_value="true", description="Gazebo-Fenster"),
         DeclareLaunchArgument("show_image", default_value="true",
                               description="Kamerabilder anzeigen"),

@@ -21,7 +21,7 @@ import yaml
 from vs_common.metrics import compute_metrics, format_table, load_runs, write_csv
 
 # --- PARAMETER ---
-test_gain = 0.3                    # λ aller Robustheitsläufe
+test_gain = 2.0                    # λ aller Robustheitsläufe
 test_start = "S3_combined"         # Translation und Rotation gemischt
 test_timeout = 60.0                # s Simulationszeit
 CONTROLLERS = ("pbvs", "ibvs")

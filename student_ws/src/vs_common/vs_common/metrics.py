@@ -1,7 +1,7 @@
 """Kennzahlen der Evaluierung aus den aufgezeichneten Durchläufen (ohne ROS).
 
 Eingabe: CSV-Dateien aus vs_common.experiment, ein Durchlauf pro Datei,
-Dateiname <regler>_<start>_gain<λ>.csv, z. B. pbvs_S3_combined_gain0.30.csv.
+Dateiname <regler>_<start>_gain<λ>.csv, z. B. pbvs_S3_combined_gain2.00.csv.
 
 Kennzahlen pro Durchlauf (Ground Truth = echte Werte aus der Simulation):
     outcome             Endzustand des Reglers (CONVERGED, STOPPED_LOST, STOPPED_SAFETY, ...)

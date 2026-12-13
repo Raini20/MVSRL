@@ -357,7 +357,7 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
     # mm, Beschriftungen versetzt, damit sie sich nicht decken
     label_heights = [40.0, 20.0, 10.0, 5.0]
     # nur ein Teil der λ, sonst verdecken sich die Kurven
-    shown = [g for g in gains if g in (0.1, 0.3, 1.0, 5.0)] or gains
+    shown = [g for g in gains if g in (0.1, 1.0, 2.0, 5.0)] or gains
     for controller in controllers:
         for k, g in enumerate(shown):
             match = [r for r in runs

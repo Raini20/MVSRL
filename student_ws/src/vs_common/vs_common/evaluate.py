@@ -32,7 +32,7 @@ from vs_common.metrics import (SUMMARY_FIELDS, aggregate, compute_metrics, forma
 # bis 1 fein abgestuft, darüber bis dorthin, wo höheres λ nichts mehr bringt
 default_gains = [0.1, 0.3, 0.6, 1.0, 2.0, 5.0, 10.0, 20.0]
 default_starts = list(range(1, 9))
-compare_gain = 0.3          # λ für den Vergleich der Regler pro Startkonfiguration
+compare_gain = 2.0          # λ für den Vergleich der Regler pro Startkonfiguration
 
 RESULTS_DIR = os.path.join(os.path.expanduser("~/vs_data"), "results")
 

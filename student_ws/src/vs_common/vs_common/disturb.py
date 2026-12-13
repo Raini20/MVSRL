@@ -27,7 +27,7 @@ from vs_common.state import parse_state_msg
 
 # --- PARAMETER ---
 DEFAULTS = {"brightness": 1.0, "shadow": 1.0, "noise": 0.0, "occlusion": 0.0,
-            "blackout_delay": 3.0, "blackout_duration": 0.0}
+            "blackout_delay": 1.0, "blackout_duration": 0.0}
 board_u = (136, 504)     # Tafel im Referenzbild (Sollpose): linke und rechte Kante [px]
 board_v = (100, 378)     # obere und untere Kante [px]
 occluder_gray = 90       # Grauwert des Verdeckers
