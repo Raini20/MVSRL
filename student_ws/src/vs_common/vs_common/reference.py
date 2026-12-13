@@ -71,7 +71,7 @@ def load_or_click_corners(image, corners_file):
     corners_px = []
     image_clicks = image.copy()
 
-    def on_click(event, x, y, flags, param):
+    def on_click(event, x, y, _flags, _param):
         if event == cv2.EVENT_LBUTTONDOWN and len(corners_px) < 4:
             corners_px.append([x, y])
             cv2.circle(image_clicks, (x, y), 8, (0, 0, 255), -1)
