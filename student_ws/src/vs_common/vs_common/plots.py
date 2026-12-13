@@ -20,6 +20,7 @@ matplotlib.use("Agg")  # ohne Anzeige, nur Dateien
 
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.ticker import MaxNLocator  # noqa: E402
 
 from vs_common.metrics import (camera_positions, corners, desired_corners,  # noqa: E402
                                image_height, image_width)
@@ -28,11 +29,16 @@ from vs_common.metrics import (camera_positions, corners, desired_corners,  # no
 # Sollposition der Kamera im Ziel-KS (Ursprung Tafelmitte, z nach oben)
 desired_mm = (0.0, 0.0, 300.0)
 dpi = 130
+# Schrift und Linien so groß, dass die Bilder auch am Beamer lesbar sind
+plt.rcParams.update({"font.size": 18, "axes.titlesize": 20, "axes.labelsize": 18,
+                     "xtick.labelsize": 16, "ytick.labelsize": 16, "legend.fontsize": 18,
+                     "figure.titlesize": 23, "lines.linewidth": 3.0, "lines.markersize": 9,
+                     "axes.linewidth": 1.3, "grid.linewidth": 1.0})
 
 CONTROLLER_COLORS = {"pbvs": "#2a6fdb", "ibvs": "#e0782b"}
 # IBVS breit, PBVS schmal und gestrichelt darüber: so bleiben auch deckungsgleiche Bahnen sichtbar
-CONTROLLER_STYLES = {"ibvs": {"color": CONTROLLER_COLORS["ibvs"], "lw": 3.0, "ls": "-"},
-                     "pbvs": {"color": CONTROLLER_COLORS["pbvs"], "lw": 1.6, "ls": "--"}}
+CONTROLLER_STYLES = {"ibvs": {"color": CONTROLLER_COLORS["ibvs"], "lw": 6.0, "ls": "-"},
+                     "pbvs": {"color": CONTROLLER_COLORS["pbvs"], "lw": 3.0, "ls": "--"}}
 CORNER_COLORS = ["#d62728", "#2ca02c", "#1f77b4", "#9467bd"]
 DESIRED_COLOR = "#c2185b"
 
@@ -50,12 +56,12 @@ def start_number(start):
 def controller_legend(fig, controllers):
     """Eine gemeinsame Legende für alle Teildiagramme, am unteren Rand."""
     handles = [plt.Line2D([], [], label=c.upper(), **CONTROLLER_STYLES[c]) for c in controllers]
-    fig.legend(handles=handles, loc="lower center", ncol=len(handles), fontsize=12, handlelength=3)
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), handlelength=3)
 
 
-def save_figure(fig, out_dir, name, row_gap=2.5):
+def save_figure(fig, out_dir, name, row_gap=2.5, bottom=0.08):
     """Speichert mit Platz für die Legende unten und gibt den Pfad zurück."""
-    fig.tight_layout(rect=(0, 0.05, 1, 0.97), h_pad=row_gap)
+    fig.tight_layout(rect=(0, bottom, 1, 0.97), h_pad=row_gap)
     path = os.path.join(out_dir, name)
     fig.savefig(path, dpi=dpi)
     plt.close(fig)
@@ -64,9 +70,9 @@ def save_figure(fig, out_dir, name, row_gap=2.5):
 
 def draw_image_frame(ax, desired):
     ax.plot([0, image_width, image_width, 0, 0], [
-            0, 0, image_height, image_height, 0], color="0.4", lw=1)
+            0, 0, image_height, image_height, 0], color="0.4", lw=2)
     closed = np.vstack([desired, desired[:1]])
-    ax.plot(closed[:, 0], closed[:, 1], color=DESIRED_COLOR, lw=1.2, ls="--", label="Soll")
+    ax.plot(closed[:, 0], closed[:, 1], color=DESIRED_COLOR, lw=2.5, ls="--", label="Soll")
     ax.set_xlim(-20, image_width + 20)
     ax.set_ylim(image_height + 20, -20)   # Bild-v nach unten
     ax.set_aspect("equal")
@@ -79,7 +85,7 @@ def setup_3d(ax, points, min_span=60.0):
     Ausschnitt um Bahn und Sollposition, gleiche Skalierung auf allen Achsen.
     Die Tafel (z = 0) liegt meist außerhalb, sonst wäre die Bahn sehr klein.
     """
-    ax.scatter(*desired_mm, color=DESIRED_COLOR, marker="*", s=80, label="Soll")
+    ax.scatter(*desired_mm, color=DESIRED_COLOR, marker="*", s=220, label="Soll")
     all_points = np.vstack([points, [desired_mm]])
     center = (all_points.min(axis=0) + all_points.max(axis=0)) / 2
     half = max(np.max(all_points.max(axis=0) - all_points.min(axis=0)), min_span) / 2 * 1.1
@@ -87,9 +93,11 @@ def setup_3d(ax, points, min_span=60.0):
     ax.set_ylim(center[1] - half, center[1] + half)
     ax.set_zlim(center[2] - half, center[2] + half)
     ax.set_box_aspect((1, 1, 1))
-    ax.set_xlabel("x [mm]")
-    ax.set_ylabel("y [mm]")
-    ax.set_zlabel("z [mm]")
+    for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+        axis.set_major_locator(MaxNLocator(3))
+    ax.set_xlabel("x [mm]", labelpad=12)
+    ax.set_ylabel("y [mm]", labelpad=12)
+    ax.set_zlabel("z [mm]", labelpad=10)
 
 
 def run_title(run, metrics=None):
@@ -105,8 +113,8 @@ def run_title(run, metrics=None):
 def plot_run(run, metrics, out_path):
     d = run["data"]
     t = d["t_run"]
-    fig = plt.figure(figsize=(15, 8.5))
-    fig.suptitle(run_title(run, metrics), fontsize=13)
+    fig = plt.figure(figsize=(24, 14))
+    fig.suptitle(run_title(run, metrics))
 
     # Regelfehler: echt (durchgezogen) und geschätzt (gestrichelt)
     ax = fig.add_subplot(2, 3, 1)
@@ -129,7 +137,7 @@ def plot_run(run, metrics, out_path):
     ax.set_yscale("log")
     ax.set_xlabel("t [s]")
     ax.set_ylabel("Merkmalsfehler [px]")
-    ax.set_title("Fehler der Bildmerkmale (mittlerer Eckenabstand)")
+    ax.set_title("Fehler der Bildmerkmale")
     ax.grid(alpha=0.3, which="both")
 
     # Bildmerkmale in der Bildebene
@@ -137,8 +145,8 @@ def plot_run(run, metrics, out_path):
     c = corners(d)
     draw_image_frame(ax, desired_corners(d))
     for i in range(4):
-        ax.plot(c[:, i, 0], c[:, i, 1], color=CORNER_COLORS[i], lw=1.2)
-        ax.plot(c[0, i, 0], c[0, i, 1], "o", color=CORNER_COLORS[i], ms=4)
+        ax.plot(c[:, i, 0], c[:, i, 1], color=CORNER_COLORS[i])
+        ax.plot(c[0, i, 0], c[0, i, 1], "o", color=CORNER_COLORS[i])
     ax.set_title("Trajektorie der Tafelecken im Bild (● Start)")
 
     # Translationsgeschwindigkeit
@@ -148,7 +156,7 @@ def plot_run(run, metrics, out_path):
     ax.set_xlabel("t [s]")
     ax.set_ylabel("v [mm/s] (Kamera-KS)")
     ax.set_title("Geschwindigkeitsvorgabe: Translation")
-    ax.legend(fontsize=8)
+    ax.legend()
     ax.grid(alpha=0.3)
 
     # Winkelgeschwindigkeit
@@ -158,17 +166,17 @@ def plot_run(run, metrics, out_path):
     ax.set_xlabel("t [s]")
     ax.set_ylabel("ω [°/s] (Kamera-KS)")
     ax.set_title("Geschwindigkeitsvorgabe: Rotation")
-    ax.legend(fontsize=8)
+    ax.legend()
     ax.grid(alpha=0.3)
 
     # Kamerabahn im Raum
     ax = fig.add_subplot(2, 3, 6, projection="3d")
     p = camera_positions(d)
     ax.plot(p[:, 0], p[:, 1], p[:, 2], color=CONTROLLER_COLORS.get(run["controller"], "C0"))
-    ax.scatter(*p[0], color="k", s=15, label="Start")
+    ax.scatter(*p[0], color="k", s=80, label="Start")
     setup_3d(ax, p)
-    ax.set_title("Kamerabahn im Ziel-KS (Tafelmitte, z oben)")
-    ax.legend(fontsize=8)
+    ax.set_title("Kamerabahn im Ziel-KS")
+    ax.legend()
 
     fig.tight_layout()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -197,8 +205,8 @@ def plot_trajectories(runs, gain, out_dir):
     os.makedirs(out_dir, exist_ok=True)
 
     # Kamerabahn im Raum
-    fig = plt.figure(figsize=(4.4 * cols, 4.8 * rows))
-    fig.suptitle(f"Kamerabahn im Ziel-KS, λ = {gain:g}", fontsize=15)
+    fig = plt.figure(figsize=(4.4 * cols, 5.2 * rows))
+    fig.suptitle(f"Kamerabahn im Ziel-KS, λ = {gain:g}")
     for k, start in enumerate(starts):
         ax = fig.add_subplot(rows, cols, k + 1, projection="3d")
         points = []
@@ -206,16 +214,17 @@ def plot_trajectories(runs, gain, out_dir):
             p = camera_positions(run["data"])
             points.append(p)
             ax.plot(p[:, 0], p[:, 1], p[:, 2], **CONTROLLER_STYLES[run["controller"]])
-            ax.scatter(*p[0], color="k", s=15)
+            ax.scatter(*p[0], color="k", s=80)
         setup_3d(ax, np.vstack(points))
-        ax.set_title(start_label(start), fontsize=12)
+        ax.set_title(start_label(start))
     controller_legend(fig, controllers)
-    paths = [save_figure(fig, out_dir, f"trajektorien_3d_gain{gain:.2f}.png", row_gap=7.0)]
+    paths = [save_figure(fig, out_dir, f"trajektorien_3d_gain{gain:.2f}.png",
+                         row_gap=7.0, bottom=0.12)]
 
     # Bildmerkmale
-    fig, axes = plt.subplots(rows, cols, figsize=(4.4 * cols, 3.9 * rows), squeeze=False)
+    fig, axes = plt.subplots(rows, cols, figsize=(4.2 * cols, 4.2 * rows), squeeze=False)
     fig.suptitle(
-        f"Trajektorie der Tafelecken im Bild (● Start, rosa: Soll), λ = {gain:g}", fontsize=15)
+        f"Trajektorie der Tafelecken im Bild (● Start, rosa: Soll), λ = {gain:g}")
     for k, start in enumerate(starts):
         ax = axes.flat[k]
         start_runs = [r for r in selected if r["start"] == start]
@@ -224,8 +233,8 @@ def plot_trajectories(runs, gain, out_dir):
             c = corners(run["data"])
             for i in range(4):
                 ax.plot(c[:, i, 0], c[:, i, 1], **CONTROLLER_STYLES[run["controller"]])
-                ax.plot(c[0, i, 0], c[0, i, 1], "o", color="k", ms=4)
-        ax.set_title(start_label(start), fontsize=12)
+                ax.plot(c[0, i, 0], c[0, i, 1], "o", color="k")
+        ax.set_title(start_label(start))
     for ax in axes.flat[len(starts):]:
         ax.axis("off")
     controller_legend(fig, controllers)
@@ -241,14 +250,13 @@ def plot_start_comparison(summary, gain, out_dir):
     starts = sorted({r["start"] for r in rows}, key=start_number)
     controllers = sorted({r["controller"] for r in rows})
     width = 0.8 / len(controllers)
-    panels = [("t_conv", "Konvergenzzeit [s] (kleiner ist besser)", ".1f"),
-              ("final_err_mm", "Positionsfehler in der Endlage [mm] (kleiner ist besser)", ".1f"),
-              ("path_ratio", "Kamerabahn / Luftlinie (1 = Gerade)", ".1f"),
-              ("min_border_px",
-               "kleinster Abstand der Tafel zum Bildrand [px] (größer ist besser)", ".0f")]
+    panels = [("t_conv", "Konvergenzzeit [s]", ".1f"),
+              ("final_err_mm", "Endfehler Position [mm]", ".1f"),
+              ("path_ratio", "Bahn / Luftlinie (1 = Gerade)", ".1f"),
+              ("min_border_px", "Tafel: Abstand zum Bildrand [px]", ".0f")]
 
-    fig, axes = plt.subplots(2, 2, figsize=(16, 9))
-    fig.suptitle(f"Vergleich IBVS / PBVS auf den Startkonfigurationen, λ = {gain:g}", fontsize=15)
+    fig, axes = plt.subplots(2, 2, figsize=(17, 9.5))
+    fig.suptitle(f"Vergleich IBVS / PBVS auf den Startkonfigurationen, λ = {gain:g}")
     for ax, (key, title, fmt) in zip(axes.flat, panels):
         for k, controller in enumerate(controllers):
             for x, start in enumerate(starts):
@@ -259,15 +267,14 @@ def plot_start_comparison(summary, gain, out_dir):
                 if match[0]["success"]:
                     bar = ax.bar(position, match[0][key], width,
                                  color=CONTROLLER_COLORS[controller])
-                    ax.bar_label(bar, labels=[format(match[0][key], fmt)], fontsize=8)
+                    ax.bar_label(bar, labels=[format(match[0][key], fmt)], fontsize=14)
                 else:
                     # ohne Erfolg wäre der Zahlenwert nicht vergleichbar
                     ax.text(position, 0, "✗ Abbruch", rotation=90, ha="center", va="bottom",
-                            color=CONTROLLER_COLORS[controller], fontsize=10, fontweight="bold")
-        ax.set_xticks(range(len(starts)), [start_label(
-            s).replace(" ", "\n", 1) for s in starts], fontsize=9)
-        ax.set_title(title, fontsize=11)
-        ax.margins(y=0.12)
+                            color=CONTROLLER_COLORS[controller], fontsize=17, fontweight="bold")
+        ax.set_xticks(range(len(starts)), [s.split("_")[0] for s in starts])
+        ax.set_title(title)
+        ax.margins(y=0.15)
         ax.grid(alpha=0.3, axis="y")
     controller_legend(fig, controllers)
     return save_figure(fig, out_dir, f"vergleich_starts_gain{gain:.2f}.png")
@@ -284,8 +291,8 @@ def plot_errors_over_time(runs, gain, out_dir):
               ("orientierung", "gt_er", 180.0 / math.pi, "Orientierungsfehler [°]", "linear")]
     paths = []
     for name, key, scale, label, y_scale in panels:
-        fig, axes = plt.subplots(rows, cols, figsize=(4.4 * cols, 3.5 * rows), squeeze=False)
-        fig.suptitle(f"{label.split(' [')[0]} (echt) über der Zeit, λ = {gain:g}", fontsize=15)
+        fig, axes = plt.subplots(rows, cols, figsize=(4.4 * cols, 4.3 * rows), squeeze=False)
+        fig.suptitle(f"{label.split(' [')[0]} (echt) über der Zeit, λ = {gain:g}")
         for k, start in enumerate(starts):
             ax = axes.flat[k]
             for run in [r for r in selected if r["start"] == start]:
@@ -293,8 +300,9 @@ def plot_errors_over_time(runs, gain, out_dir):
                 ax.plot(d["t_run"], d[key] * scale, **CONTROLLER_STYLES[run["controller"]])
             ax.set_yscale(y_scale)
             ax.set_xlabel("t [s]")
-            ax.set_ylabel(label)
-            ax.set_title(start_label(start), fontsize=12)
+            if k % cols == 0:
+                ax.set_ylabel(label)
+            ax.set_title(start_label(start))
             ax.grid(alpha=0.3, which="both")
         for ax in axes.flat[len(starts):]:
             ax.axis("off")
@@ -324,15 +332,14 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
     common = [s for s in starts if all(succeeded(c, s, g) for c in controllers for g in gains)]
     common_label = ", ".join(s.split("_")[0] for s in common)
 
-    fig, axes = plt.subplots(2, 2, figsize=(14, 9))
+    fig, axes = plt.subplots(2, 2, figsize=(15, 11))
     fig.suptitle(f"Einfluss der Verstärkung λ "
-                 f"(dick: Mittel über {common_label}; dünn: einzelne Starts)",
-                 fontsize=14)
+                 f"\n(dick: Mittel über {common_label}; dünn: einzelne Starts)")
     panels = [(axes[0, 0], "t_conv", "Konvergenzzeit [s]", "Konvergenzzeit"),
-              (axes[0, 1], "final_err_mm", "Positionsfehler in der Endlage [mm]",
-               "Endfehler (Abbruch: PBVS 2 mm / 0,5°, IBVS 2 px)"),
-              (axes[1, 1], "max_qdd", "max. Gelenkbeschleunigung [rad/s²]",
-               "Bewegungsverhalten (Sprünge in q̇)")]
+              (axes[0, 1], "final_err_mm", "Endfehler [mm]",
+               "Endfehler (Abbruch verschieden)"),
+              (axes[1, 1], "max_qdd", "max. q̈ [rad/s²]",
+               "Gelenkbeschleunigung")]
     for ax, key, label, title in panels:
         for controller in controllers:
             color = CONTROLLER_COLORS[controller]
@@ -340,15 +347,15 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
                 values = [table[controller, start, g][key]
                           if succeeded(controller, start, g) else np.nan
                           for g in gains]
-                ax.plot(gains, values, color=color, lw=0.8, alpha=0.3)
+                ax.plot(gains, values, color=color, lw=1.2, alpha=0.3)
             if common:
                 mean = [np.mean([table[controller, s, g][key] for s in common]) for g in gains]
                 ax.plot(gains, mean, marker="o", **CONTROLLER_STYLES[controller])
         ax.set_xlabel("λ [1/s]")
         ax.set_ylabel(label)
-        ax.set_title(title, fontsize=11)
+        ax.set_title(title)
         ax.set_xscale("log")   # λ über mehr als zwei Größenordnungen
-        ax.set_xticks(gains, [f"{g:g}" for g in gains])
+        ax.set_xticks(gains, [f"{g:g}" for g in gains], rotation=45)
         ax.minorticks_off()
         ax.grid(alpha=0.3)
 
@@ -371,14 +378,12 @@ def plot_gain_study(runs, summary, out_dir, example_start="S3_combined"):
             if controller == controllers[0]:
                 height = label_heights[k % len(label_heights)]
                 i = int(np.argmin(np.abs(error - height)))
-                ax.annotate(f"λ = {g:g}", (t[i], error[i]), fontsize=9,
+                ax.annotate(f"λ = {g:g}", (t[i], error[i]), fontsize=15,
                             bbox={"fc": "white", "ec": "0.7", "pad": 1.5})
     ax.set_yscale("log")
     ax.set_xlabel("t [s]")
-    ax.set_ylabel("Positionsfehler echt [mm]")
-    ax.set_title(f"Fehlerverlauf {start_label(example_start)} "
-                 "(logarithmisch: Gerade = exponentiell)",
-                 fontsize=11)
+    ax.set_ylabel("Positionsfehler [mm]")
+    ax.set_title(f"Fehlerverlauf {start_label(example_start)}")
     ax.grid(alpha=0.3, which="both")
 
     controller_legend(fig, controllers)
@@ -397,9 +402,9 @@ def plot_robustness(table, out_path):
     controllers = sorted({row["controller"] for row in table})
     height = 0.8 / len(controllers)
 
-    fig, axes = plt.subplots(1, 2, figsize=(14, 0.55 * len(labels) + 2), sharey=True)
-    fig.suptitle("Robustheit: gleiche Startpose und λ, mit Störungen im Kamerabild", fontsize=14)
-    panels = [("final_err_mm", "Positionsfehler in der Endlage [mm]"),
+    fig, axes = plt.subplots(1, 2, figsize=(16, 0.75 * len(labels) + 2), sharey=True)
+    fig.suptitle("Robustheit: gleiche Startpose und λ, mit Störungen im Kamerabild")
+    panels = [("final_err_mm", "Endfehler Position [mm]"),
               ("t_conv", "Konvergenzzeit [s]")]
     for ax, (key, title) in zip(axes, panels):
         for row in table:
@@ -408,17 +413,17 @@ def plot_robustness(table, out_path):
             color = CONTROLLER_COLORS[row["controller"]]
             if row["success"]:
                 bar = ax.barh(position, row[key], height, color=color)
-                ax.bar_label(bar, labels=[format(row[key], ".1f")], fontsize=8, padding=2)
+                ax.bar_label(bar, labels=[format(row[key], ".1f")], fontsize=15, padding=3)
             else:
-                ax.text(0, position, f" ✗ {row['outcome']}", va="center", color=color, fontsize=9,
+                ax.text(0, position, f" ✗ {row['outcome']}", va="center", color=color, fontsize=15,
                         fontweight="bold")
-        ax.set_title(title, fontsize=11)
-        ax.margins(x=0.12)
+        ax.set_title(title)
+        ax.margins(x=0.15)
         ax.grid(alpha=0.3, axis="x")
     axes[0].set_yticks(range(len(labels)), labels)
     axes[0].invert_yaxis()
     controller_legend(fig, controllers)
-    fig.tight_layout(rect=(0, 0.06, 1, 0.96))
+    fig.tight_layout(rect=(0, 0.07, 1, 0.96))
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     fig.savefig(out_path, dpi=dpi)
     plt.close(fig)
@@ -434,8 +439,8 @@ def plot_timing(detectors, compute_times, frame_period_ms, out_path):
     :param frame_period_ms: Abstand zweier Kamerabilder [ms]
     :param out_path: Zieldatei
     """
-    fig, (ax, ax_loop) = plt.subplots(1, 2, figsize=(14, 5.5))
-    fig.suptitle("Rechenzeit pro Kamerabild", fontsize=14)
+    fig, (ax, ax_loop) = plt.subplots(1, 2, figsize=(16, 7.5))
+    fig.suptitle("Rechenzeit pro Kamerabild")
 
     labels = [row["detector"] for row in detectors]
     bottom = np.zeros(len(detectors))
@@ -445,24 +450,26 @@ def plot_timing(detectors, compute_times, frame_period_ms, out_path):
         ax.bar(labels, values, bottom=bottom, color=color, label=label)
         bottom += values
     for i, row in enumerate(detectors):
-        ax.text(i, bottom[i], f"{row['total_ms']:.0f} ms\n{row['usable_frames']}/{row['frames']} "
-                f"Bilder\n{row['error_mm']:.1f} mm", ha="center", va="bottom", fontsize=9)
+        text = (f"{row['total_ms']:.0f} ms\n{row['usable_frames']}/{row['frames']} Bilder\n"
+                f"{row['error_mm']:.1f} mm")
+        ax.text(i, bottom[i], text, ha="center", va="bottom", fontsize=15, zorder=3,
+                bbox={"fc": "white", "ec": "none", "pad": 1})
     ax.axhline(frame_period_ms, color="#c2185b", ls="--", label="Bildabstand (30 Hz)")
-    ax.set_ylim(0, max(bottom.max(), frame_period_ms) * 1.45)
+    ax.set_ylim(0, max(bottom.max(), frame_period_ms) * 1.75)
     ax.set_ylabel("Zeit [ms]")
-    ax.set_title("Vergleich der Detektoren (brauchbare Bilder, Posenfehler)", fontsize=11)
-    ax.legend(fontsize=9)
+    ax.set_title("Vergleich der Detektoren")
+    ax.legend(fontsize=15)
 
     upper = max(np.percentile(times, 99.5) for times in compute_times.values())
     bins = np.linspace(0, upper, 60)
     for controller, times in compute_times.items():
-        ax_loop.hist(times, bins=bins, histtype="step", lw=2,
+        ax_loop.hist(times, bins=bins, histtype="step", lw=3,
                      color=CONTROLLER_COLORS[controller], label=controller.upper())
     ax_loop.axvline(frame_period_ms, color="#c2185b", ls="--", label="Bildabstand (30 Hz)")
     ax_loop.set_xlabel("Rechenzeit [ms]")
     ax_loop.set_ylabel("Anzahl Bilder")
-    ax_loop.set_title("Im Regelkreis, alle Läufe der Evaluierung", fontsize=11)
-    ax_loop.legend(fontsize=9)
+    ax_loop.set_title("Im Regelkreis, alle Läufe")
+    ax_loop.legend(fontsize=15)
 
     fig.tight_layout()
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
