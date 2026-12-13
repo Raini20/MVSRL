@@ -223,6 +223,7 @@ Die Simulationsumgebung der FH ist unverändert, mit einer Ausnahme: Im `Dockerf
 
 - Eigene Hausübungen HÜ 2 (Pose Estimation) und HÜ 3 (IBVS) dieser Lehrveranstaltung (GitHub `Raini20/MVSR`), für die Simulation angepasst
 - Simulationsumgebung der FH: `TW-Robotics/MVSR`, `Lab/VisualServoing`
+- Vorlesungsfolien und Colab-Notebook dieser Lehrveranstaltung (PBVS-Regelgesetz)
 - F. Chaumette, S. Hutchinson: Visual Servo Control, Part I und II, IEEE Robotics & Automation Magazine, 2006/2007
 - D. Lowe: Distinctive Image Features from Scale-Invariant Keypoints, IJCV 2004
 - Bibliotheken: OpenCV, NumPy, Matplotlib, PyYAML, ROS 2 Jazzy, Gazebo Harmonic

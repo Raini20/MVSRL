@@ -62,7 +62,6 @@ JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
 
 # data/ im Repo ist im Container als ~/vs_data eingebunden, Inhalte bleiben erhalten
 DATA_DIR = os.path.expanduser("~/vs_data")
-SNAPSHOT_DIR = os.path.join(DATA_DIR, "snapshots")
 REFERENCE_CHECK_DIR = os.path.join(DATA_DIR, "reference_check")
 CONFIG_DIR = os.path.join(get_package_share_directory("vs_common"), "config")
 
@@ -72,9 +71,6 @@ ZERO = np.zeros(6)
 class Servo(Node):
     def __init__(self):
         super().__init__("ibvs", parameter_overrides=[Parameter("use_sim_time", value=True)])
-        self.declare_parameter("save_image", False)
-        self.declare_parameter("snapshot_name", "")
-
         # --- REGLER ---
         self.declare_parameter("gain", 2.0)               # Verstärkung λ in 1/s
         self.declare_parameter("max_linear_speed", 0.05)  # |v| in m/s
@@ -222,9 +218,6 @@ class Servo(Node):
             self.get_logger().info(f"q = {np.round(self.q, 3).tolist()} rad")
             self.first_image_logged = True
 
-        if self.get_parameter("save_image").value:
-            self.save_snapshot(image, msg.header.stamp)
-
         if self.state == "WAITING":
             return  # keine Referenz
         if self.state == "IDLE":
@@ -363,15 +356,6 @@ class Servo(Node):
         self.get_logger().info(f"  q̇ = {np.round(qd, 3).tolist()} rad/s")
 
     # ------------------------------------------------------------------ Eingänge
-    def save_snapshot(self, image, stamp):
-        """Speichert das Bild als PNG und setzt save_image wieder auf False."""
-        name = self.get_parameter("snapshot_name").value or f"{stamp.sec}_{stamp.nanosec:09d}"
-        os.makedirs(SNAPSHOT_DIR, exist_ok=True)
-        path = os.path.join(SNAPSHOT_DIR, f"{name}.png")
-        cv2.imwrite(path, image)
-        self.get_logger().info(f"Bild gespeichert: {path}")
-        self.set_parameters([Parameter("save_image", value=False)])
-
     def on_urdf(self, msg):
         if self.chain is None:
             self.chain = Chain(msg.data, "world", "camera_optical_frame")

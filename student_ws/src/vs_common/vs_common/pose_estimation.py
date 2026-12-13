@@ -47,7 +47,7 @@ def mean_reprojection_error(
         axis=1
     )
 
-    return float(np.mean(errors)), projected_points
+    return float(np.mean(errors))
 
 
 def estimate_pose(image, reference, sift, matcher, camera_matrix, dist_coeffs):
@@ -137,7 +137,7 @@ def estimate_pose(image, reference, sift, matcher, camera_matrix, dist_coeffs):
         criteria=criteria_lm
     )
 
-    mean_error, _ = mean_reprojection_error(
+    mean_error = mean_reprojection_error(
         match_object_points[inlier_indices],
         match_image_points[inlier_indices],
         rvec,
