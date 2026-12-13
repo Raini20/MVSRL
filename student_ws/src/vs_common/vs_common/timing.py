@@ -168,7 +168,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Rechenzeiten und Detektorvergleich.")
     ap.add_argument("--capture", action="store_true", help="Testbilder in der Simulation holen")
     ap.add_argument("--results", default=RESULTS_DIR, help="Ergebnisordner")
-    ap.add_argument("--reference", help="Ordner mit feature_reference.png und feature_corners.yaml")
+    ap.add_argument("--reference",
+                    help="Ordner mit feature_reference.png und feature_corners.yaml")
     args = ap.parse_args(argv[1:])
 
     results = Path(args.results)
