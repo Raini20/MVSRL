@@ -25,7 +25,7 @@ bash run.sh demo ibvs 3           # Linux (X11) und WSL2
 bash run.sh demo ibvs 3 --novnc   # Windows / macOS: Anzeige unter http://localhost:8080/vnc.html
 ```
 
-Beim ersten Mal wird das Image gebaut (ca. 10 min). Rund 20 s nach dem Start beginnt die Bewegung. Links öffnet sich Gazebo (mit der Maus drehen und zoomen), rechts ein Fenster mit den Kamerabildern. Beenden mit Strg+C.
+Beim ersten Mal wird das Image gebaut (ca. 10 min). Rund 20 s nach dem Start beginnt die Bewegung. Es öffnen sich Gazebo (mit der Maus drehen und zoomen) und ein Fenster mit den Kamerabildern. Die Demo bleibt am Ende offen; eines der beiden Fenster schließen oder Strg+C beendet alles.
 
 | Befehl | Wirkung |
 |---|---|

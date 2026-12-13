@@ -6,7 +6,7 @@
     ros2 launch vs_common vs.launch.py mode:=robustness gazebo_gui:=false
 
 demo        ein Regler (oder mit both erst IBVS, dann PBVS) fährt von einer Startkonfiguration
-            in die Sollpose, mit Kamerabildern
+            in die Sollpose, mit Kamerabildern. Bleibt offen, bis ein Fenster geschlossen wird
 eval        beide Regler auf S1-S8 mit allen Verstärkungen, danach Kennzahlen und Diagramme
 robustness  beide Regler mit Störungen im Kamerabild
 
@@ -48,13 +48,14 @@ def launch_setup(context):
     controllers = [controller] if mode == "demo" and controller != "both" else ["ibvs", "pbvs"]
     remappings = [("/camera/image_raw", "/vs/image_test")] if mode == "robustness" else []
     actions = [simulation]
+    windows = []   # schließt man eines in der Demo, endet alles
     actions += [Node(package=f"vs_{name}", executable="servo_node", output="screen",
                      remappings=remappings) for name in controllers]
 
     if gazebo_gui:
         gui_config = PathJoinSubstitution(
             [FindPackageShare("vs_common"), "config", "gazebo_gui.config"])
-        actions.append(ExecuteProcess(cmd=["gz", "sim", "-g", "--gui-config", gui_config]))
+        windows.append(ExecuteProcess(cmd=["gz", "sim", "-g", "--gui-config", gui_config]))
         actions.append(Node(package="vs_common", executable="gz_trajectory", output="screen"))
     if mode == "robustness":
         actions.append(Node(package="vs_common", executable="disturb", output="screen"))
@@ -62,10 +63,15 @@ def launch_setup(context):
         topics = [f"/{name}/debug_image" for name in controllers]
         if len(topics) == 1:
             topics.insert(0, "/camera/image_raw")
-        actions.append(Node(package="vs_common", executable="viewer", output="screen",
+        windows.append(Node(package="vs_common", executable="viewer", output="screen",
                             parameters=[{"topics": topics}]))
 
+    actions += windows
+
     if mode == "demo":
+        actions += [RegisterEventHandler(
+            OnProcessExit(target_action=window, on_exit=[EmitEvent(event=Shutdown())]))
+            for window in windows]
         task = Node(package="vs_common", executable="run_experiment", output="screen",
                     arguments=["--controller", controller, "--start", start, "--gain", gain,
                                "--output", demo_output])

@@ -3,13 +3,14 @@
     ros2 run vs_common viewer --ros-args -p topics:="['/ibvs/debug_image','/pbvs/debug_image']"
 
 Das Bild eines Reglers bleibt nach seinem Durchlauf stehen (Endzustand), so lassen sich beide
-Regler nebeneinander vergleichen.
+Regler nebeneinander vergleichen. Fenster schließen oder q beendet den Node.
 """
 
 import cv2
 import numpy as np
 import rclpy
 from cv_bridge import CvBridge
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float64MultiArray
@@ -31,11 +32,16 @@ class Viewer(Node):
         self.topics = self.declare_parameter("topics", ["/camera/image_raw"]).value
         self.bridge = CvBridge()
         width, height = pane_size
-        self.panes = {t: np.zeros((height, width, 3), np.uint8) for t in self.topics}
-        self.finished = set()   # Topics, deren Regler fertig ist
+        self.panes = {}
+        self.image_subs = {}    # Topic -> Abo, wird gelöst, wenn der Regler fertig ist
 
         for topic in self.topics:
-            self.create_subscription(Image, topic, lambda msg, t=topic: self.on_image(t, msg), 1)
+            self.panes[topic] = np.full((height, width, 3), 60, np.uint8)
+            cv2.putText(self.panes[topic], f"{TITLES.get(topic, topic)}: wartet",
+                        (width // 2 - 100, height // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.9,
+                        (220, 220, 220), 2)
+            self.image_subs[topic] = self.create_subscription(
+                Image, topic, lambda msg, t=topic: self.on_image(t, msg), 1)
             if topic.endswith("/debug_image"):
                 state_topic = topic.replace("/debug_image", "/state")
                 self.create_subscription(Float64MultiArray, state_topic,
@@ -46,8 +52,6 @@ class Viewer(Node):
         self.create_timer(1 / 30, self.show)
 
     def on_image(self, topic, msg):
-        if topic in self.finished:
-            return
         image = cv2.resize(self.bridge.imgmsg_to_cv2(msg, "bgr8"), pane_size)
         title = TITLES.get(topic, topic)
         corner = (pane_size[0] - 120, 30)
@@ -56,12 +60,16 @@ class Viewer(Node):
         self.panes[topic] = image
 
     def on_state(self, topic, msg):
-        if parse_state_msg(msg)["state_name"] in FINAL_STATES:
-            self.finished.add(topic)
+        # Bild einfrieren. Ohne Abo rechnet der gesperrte Regler auch kein Debug-Bild mehr und
+        # bremst den anderen nicht.
+        if parse_state_msg(msg)["state_name"] in FINAL_STATES and topic in self.image_subs:
+            self.destroy_subscription(self.image_subs.pop(topic))
 
     def show(self):
         cv2.imshow(WINDOW, np.vstack([self.panes[t] for t in self.topics]))
-        cv2.waitKey(1)
+        closed = cv2.waitKey(1) == ord("q")
+        if closed or cv2.getWindowProperty(WINDOW, cv2.WND_PROP_VISIBLE) < 1:
+            raise SystemExit
 
 
 def main():
@@ -69,7 +77,7 @@ def main():
     node = Viewer()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, SystemExit, ExternalShutdownException):
         pass
     finally:
         cv2.destroyAllWindows()

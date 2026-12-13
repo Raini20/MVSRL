@@ -36,6 +36,7 @@ from nav_msgs.msg import Path
 from rcl_interfaces.msg import Parameter as ParameterMsg
 from rcl_interfaces.msg import ParameterType, ParameterValue
 from rcl_interfaces.srv import SetParameters
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import DurabilityPolicy, QoSProfile
@@ -280,6 +281,8 @@ def main(argv=None):
         for controller in controllers:
             result = experiment.run(mover, controller, args.start, args.gain, args.timeout)
             print_summary(result)
+    except ExternalShutdownException:
+        pass    # Launch wird beendet, die Regler-Nodes enden mit
     except (KeyboardInterrupt, RuntimeError) as e:
         experiment.get_logger().error(str(e) or "abgebrochen")
         experiment.disable_all()

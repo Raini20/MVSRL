@@ -13,6 +13,7 @@ from gz.msgs10.empty_pb2 import Empty
 from gz.msgs10.marker_pb2 import Marker
 from gz.transport13 import Node as GzNode
 from nav_msgs.msg import Path
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Float64MultiArray
@@ -84,7 +85,7 @@ def main():
     node = GzTrajectory()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
