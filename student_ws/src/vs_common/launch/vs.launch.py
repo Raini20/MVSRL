@@ -7,15 +7,20 @@
 demo        ein Regler fährt von einer Startkonfiguration in die Sollpose, mit Debug-Bild
 eval        beide Regler auf S1-S8 mit allen Verstärkungen, danach Kennzahlen und Diagramme
 robustness  beide Regler mit Störungen im Kamerabild
+
+Mit Gazebo-Fenster wird die Kamerabahn als Punktspur angezeigt (gz_trajectory). Das Fenster
+wird mit eigener Ansicht gestartet (config/gazebo_gui.config), die Simulation der FH läuft
+dafür ohne ihr eigenes Fenster.
 """
 
 from launch import LaunchDescription
-from launch.actions import (DeclareLaunchArgument, EmitEvent, IncludeLaunchDescription,
-                            OpaqueFunction, RegisterEventHandler, TimerAction)
+from launch.actions import (DeclareLaunchArgument, EmitEvent, ExecuteProcess,
+                            IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler,
+                            TimerAction)
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
@@ -29,13 +34,14 @@ def launch_setup(context):
         LaunchConfiguration(name).perform(context)
         for name in ("mode", "controller", "start", "gain", "delay")]
     show_image = LaunchConfiguration("show_image").perform(context).lower() == "true"
+    gazebo_gui = LaunchConfiguration("gazebo_gui").perform(context).lower() == "true"
     if mode not in MODES:
         raise ValueError(f"mode muss einer von {MODES} sein, nicht '{mode}'")
 
     simulation = IncludeLaunchDescription(
         PythonLaunchDescriptionSource([FindPackageShare("vs_sim"), "/launch/vs_sim.launch.py"]),
         launch_arguments={"target": "feature", "image_view": "false",
-                          "gazebo_gui": LaunchConfiguration("gazebo_gui")}.items())
+                          "gazebo_gui": "false"}.items())
 
     controllers = [controller] if mode == "demo" else ["pbvs", "ibvs"]
     remappings = [("/camera/image_raw", "/vs/image_test")] if mode == "robustness" else []
@@ -43,6 +49,11 @@ def launch_setup(context):
     actions += [Node(package=f"vs_{name}", executable="servo_node", output="screen",
                      remappings=remappings) for name in controllers]
 
+    if gazebo_gui:
+        gui_config = PathJoinSubstitution(
+            [FindPackageShare("vs_common"), "config", "gazebo_gui.config"])
+        actions.append(ExecuteProcess(cmd=["gz", "sim", "-g", "--gui-config", gui_config]))
+        actions.append(Node(package="vs_common", executable="gz_trajectory", output="screen"))
     if mode == "robustness":
         actions.append(Node(package="vs_common", executable="disturb", output="screen"))
     if show_image and mode == "demo":

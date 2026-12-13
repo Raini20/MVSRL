@@ -11,7 +11,8 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config',
-            ['config/feature_reference.png', 'config/feature_corners.yaml']),
+            ['config/feature_reference.png', 'config/feature_corners.yaml',
+             'config/gazebo_gui.config']),
         ('share/' + package_name + '/launch', ['launch/vs.launch.py']),
     ],
     install_requires=['setuptools'],
@@ -32,6 +33,7 @@ setup(
             'disturb = vs_common.disturb:main',
             'robustness = vs_common.robustness:main',
             'timing = vs_common.timing:main',
+            'gz_trajectory = vs_common.gz_trajectory:main',
         ],
     },
 )

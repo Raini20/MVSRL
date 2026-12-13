@@ -22,6 +22,8 @@
   <exec_depend>rqt_image_view</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>python3-matplotlib</exec_depend>
+  <exec_depend>gz_msgs_vendor</exec_depend>
+  <exec_depend>gz_transport_vendor</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 
