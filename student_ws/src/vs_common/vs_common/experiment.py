@@ -15,6 +15,7 @@ Während eines Durchlaufs wird die echte Kamerabahn als nav_msgs/Path auf /vs/tr
 veröffentlicht (Frame world, in RViz als Path-Display anzeigen).
 
     ros2 run vs_common run_experiment --controller pbvs --start 3 --gain 0.3
+    ros2 run vs_common run_experiment --controller both --start 3   # IBVS, dann PBVS
 
 Erwartet von jedem Regler-Node (Name pbvs bzw. ibvs):
     Dienst  /<regler>/enable   std_srvs/SetBool
@@ -260,7 +261,7 @@ def print_summary(result):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Einen Durchlauf ausführen und aufzeichnen.")
-    ap.add_argument("--controller", choices=CONTROLLERS, default="pbvs")
+    ap.add_argument("--controller", choices=CONTROLLERS + ("both",), default="pbvs")
     ap.add_argument("--start", default="1",
                     help="Startkonfiguration 1-8 oder Name, z. B. S3_combined")
     ap.add_argument("--gain", type=float, default=0.3)
@@ -274,9 +275,11 @@ def main(argv=None):
     rclpy.init()
     mover = RobotMover("vs_experiment_mover")
     experiment = Experiment(args.output)
+    controllers = ["ibvs", "pbvs"] if args.controller == "both" else [args.controller]
     try:
-        result = experiment.run(mover, args.controller, args.start, args.gain, args.timeout)
-        print_summary(result)
+        for controller in controllers:
+            result = experiment.run(mover, controller, args.start, args.gain, args.timeout)
+            print_summary(result)
     except (KeyboardInterrupt, RuntimeError) as e:
         experiment.get_logger().error(str(e) or "abgebrochen")
         experiment.disable_all()

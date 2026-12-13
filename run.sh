@@ -1,7 +1,8 @@
 #!/bin/bash
 # Startet die Lösung mit einem Befehl: Docker-Image bauen (beim ersten Mal), Pakete bauen, starten.
 #
-#   bash run.sh demo [ibvs|pbvs] [1-8]    ein Durchlauf mit Debug-Bild (Standard: ibvs 3)
+#   bash run.sh demo [ibvs|pbvs|both] [1-8]  Durchlauf mit Kamerabildern (Standard: ibvs 3)
+#                                            both: erst IBVS, dann PBVS vom selben Start
 #   bash run.sh eval                      Evaluierung S1-S8, beide Regler, alle Verstärkungen
 #   bash run.sh robustness                Robustheitstests
 #
@@ -30,7 +31,7 @@ mode=${args[0]:-demo}
 case "$mode" in
     demo) launch_args+=(controller:="${args[1]:-ibvs}" start:="${args[2]:-3}") ;;
     eval|robustness) ;;
-    *) sed -n '2,13p' "$0"; exit 1 ;;
+    *) sed -n '2,14p' "$0"; exit 1 ;;
 esac
 
 if $novnc; then

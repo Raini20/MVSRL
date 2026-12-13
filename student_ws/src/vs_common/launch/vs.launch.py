@@ -1,10 +1,12 @@
 """Startet Simulation, Regler und Ablauf mit einem Befehl.
 
     ros2 launch vs_common vs.launch.py mode:=demo controller:=ibvs start:=3
+    ros2 launch vs_common vs.launch.py mode:=demo controller:=both start:=4
     ros2 launch vs_common vs.launch.py mode:=eval gazebo_gui:=false
     ros2 launch vs_common vs.launch.py mode:=robustness gazebo_gui:=false
 
-demo        ein Regler fährt von einer Startkonfiguration in die Sollpose, mit Debug-Bild
+demo        ein Regler (oder mit both erst IBVS, dann PBVS) fährt von einer Startkonfiguration
+            in die Sollpose, mit Kamerabildern
 eval        beide Regler auf S1-S8 mit allen Verstärkungen, danach Kennzahlen und Diagramme
 robustness  beide Regler mit Störungen im Kamerabild
 
@@ -43,7 +45,7 @@ def launch_setup(context):
         launch_arguments={"target": "feature", "image_view": "false",
                           "gazebo_gui": "false"}.items())
 
-    controllers = [controller] if mode == "demo" else ["pbvs", "ibvs"]
+    controllers = [controller] if mode == "demo" and controller != "both" else ["ibvs", "pbvs"]
     remappings = [("/camera/image_raw", "/vs/image_test")] if mode == "robustness" else []
     actions = [simulation]
     actions += [Node(package=f"vs_{name}", executable="servo_node", output="screen",
@@ -57,8 +59,11 @@ def launch_setup(context):
     if mode == "robustness":
         actions.append(Node(package="vs_common", executable="disturb", output="screen"))
     if show_image and mode == "demo":
-        actions.append(Node(package="rqt_image_view", executable="rqt_image_view",
-                            arguments=[f"/{controller}/debug_image"]))
+        topics = [f"/{name}/debug_image" for name in controllers]
+        if len(topics) == 1:
+            topics.insert(0, "/camera/image_raw")
+        actions.append(Node(package="vs_common", executable="viewer", output="screen",
+                            parameters=[{"topics": topics}]))
 
     if mode == "demo":
         task = Node(package="vs_common", executable="run_experiment", output="screen",
@@ -80,13 +85,14 @@ def generate_launch_description():
     arguments = [
         DeclareLaunchArgument("mode", default_value="demo",
                               description="demo, eval oder robustness"),
-        DeclareLaunchArgument("controller", default_value="ibvs", description="Regler der Demo"),
+        DeclareLaunchArgument("controller", default_value="ibvs",
+                              description="ibvs, pbvs oder both"),
         DeclareLaunchArgument("start", default_value="3",
                               description="Startkonfiguration der Demo, 1-8"),
         DeclareLaunchArgument("gain", default_value="0.3", description="Verstärkung λ der Demo"),
         DeclareLaunchArgument("gazebo_gui", default_value="true", description="Gazebo-Fenster"),
         DeclareLaunchArgument("show_image", default_value="true",
-                              description="Debug-Bild anzeigen"),
+                              description="Kamerabilder anzeigen"),
         DeclareLaunchArgument("delay", default_value="20",
                               description="Wartezeit vor dem Ablauf [s]"),
     ]

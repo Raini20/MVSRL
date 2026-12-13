@@ -34,6 +34,7 @@ setup(
             'robustness = vs_common.robustness:main',
             'timing = vs_common.timing:main',
             'gz_trajectory = vs_common.gz_trajectory:main',
+            'viewer = vs_common.viewer:main',
         ],
     },
 )
