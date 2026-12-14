@@ -1,6 +1,7 @@
 # MVSR-Lab: Visual Servoing (Variante KL – Klassische Bildverarbeitung)
 
 Gruppe: Rainhard Wipp, Merle Rehpenn
+
 Lehrveranstaltung: Moderne Verfahren der Sensorbasierten Roboterregelung, FH Technikum Wien
 
 Ein UR5e mit Handkamera (Eye-in-Hand) in Gazebo Harmonic / ROS 2 Jazzy fährt ausschließlich anhand der Kamerabilder in eine Sollpose, 30 cm senkrecht über einer texturierten Tafel (20 × 15 cm, Ziel `feature`). Wir vergleichen zwei klassische Regelgesetze:
@@ -11,8 +12,6 @@ Ein UR5e mit Handkamera (Eye-in-Hand) in Gazebo Harmonic / ROS 2 Jazzy fährt au
 ![Demo S6: Bahnen und Kamerabilder beider Regler](results/demo_view.png)
 
 *`demo both 6`: links die Simulation mit den Kamerabahnen (orange IBVS, blau PBVS), rechts die Bilder beider Regler am Ziel.*
-
-**Kurz das Ergebnis:** PBVS erreicht alle 8 Startkonfigurationen, IBVS 7 von 8 (bei 170° Drehung bricht es sicher ab).
 
 ## Schnellstart
 
@@ -38,13 +37,17 @@ Optionen: `--headless` ohne Fenster, `--nvidia` für Linux mit NVIDIA-GPU, `--no
 
 ## Methode
 
+![Regelkreis von IBVS und PBVS](praesentation/regelkreis.png)
+
+*Beide Regler teilen sich alles bis zur Pose. Erst das Regelgesetz unterscheidet IBVS und PBVS.*
+
 ### Merkmale und Pose (gemeinsam)
 
 - **Referenz** (`reference.py`): Kamerabild in der Sollpose und die vier einmal angeklickten Tafelecken. Die Homographie Ecken → Tafel gibt jedem SIFT-Merkmal seine 3D-Koordinate (X, Y, 0) in mm.
 - **Merkmale** (`features.py`): SIFT, Brute-Force-Matching (L2) mit Cross-Check, Deskriptordistanz < 200.
 - **Pose** (`pose_estimation.py`): `solvePnPRansac` (3 px), danach Levenberg-Marquardt. Unter 15 Inliern oder 40 % Inlier-Anteil gilt die Pose als unzuverlässig.
 
-SIFT und Keypoint-Matching, weil die Tafel texturiert ist: einige hundert Merkmale, robust gegen Drehung, Maßstab und Helligkeit, und bei Teilverdeckung bleiben genug übrig. Die Aufgabe für KL verlangt Merkmalsextraktion und Matching; es wird kein Deep Learning verwendet.
+SIFT und Keypoint-Matching, weil die Tafel texturiert ist: einige hundert Merkmale, robust gegen Drehung, Maßstab und Helligkeit, und bei Teilverdeckung bleiben genug übrig.
 
 ### Die zwei Regelgesetze
 
@@ -56,11 +59,23 @@ e = s − s*            ṡ = L · v_c            v_c = −λ · L⁺ · e
 
 `L` ist die Interaktionsmatrix (2N × 6) aller Inlier-Punkte. Die Tiefe Z stammt aus der PnP-Pose; die Pose geht **nicht** in den Fehler ein.
 
-**PBVS:** Soll- und Istpose werden mit derselben Pose-Schätzung bestimmt. Fehler: Position im Tafel-KS `t* − t`, Drehfehler `θu` aus `R_wcᵀ R*`. Regelgesetz: `v = λ · R_wcᵀ (t* − t)`, `ω = λ · θu`.
+**PBVS:** mit der Kameraposition `t` und -orientierung `R_wc` im Tafel-KS und der Sollpose `t*`, `R*`
+
+```
+e = (t* − t, θu)            v = λ · R_wcᵀ · (t* − t)            ω = λ · θu
+```
+
+`θu` ist der Drehfehler aus `R_wcᵀ R*` (Drehachse u, Winkel θ), `v` und `ω` sind die beiden Teile von `v_c`. Soll- und Istpose kommen aus derselben Pose-Schätzung. Das ist dasselbe Regelgesetz wie `v_c = −λ · L⁻¹ · e` aus der Vorlesung, dort ist der Fehler mit umgekehrtem Vorzeichen definiert.
 
 ### Von der Kamera zum Roboter
 
-`robot.py` bildet aus `/robot_description` die Jacobi-Matrix der Kette `world → camera_optical_frame`; die **Hand-Auge-Transformation** ist Teil dieser Kette. Gelenkgeschwindigkeiten: `q̇ = Jᵀ (J Jᵀ + λ_d² I)⁻¹ v_c` mit λ_d = 0,01, gesendet auf `/forward_velocity_controller/commands`.
+Die Regler berechnen, wie sich die Kamera bewegen soll (`v_c`). Der Roboter braucht dagegen Geschwindigkeiten für seine sechs Gelenke (`q̇`). Die Verbindung ist die Jacobi-Matrix `J` der Kette vom Roboterfuß bis zur Kamera (`world → camera_optical_frame`). Die Hand-Auge-Transformation steht in der URDF und ist Teil dieser Kette.
+
+```
+q̇ = Jᵀ · (J · Jᵀ + λ_d² · I)⁻¹ · v_c            λ_d = 0,01
+```
+
+Das ist die gedämpfte Pseudoinverse: Nahe einer Singularität verhindert `λ_d`, dass `q̇` sehr groß wird. `v_c` wird vorher ins Welt-KS gedreht, weil `J` dort aufgestellt ist. Die Gelenkgeschwindigkeiten gehen an `/forward_velocity_controller/commands` (`robot.py`).
 
 ### Sicherheit
 
@@ -153,7 +168,7 @@ Der Regler hat keinen eigenen Takt: **Jedes verarbeitete Kamerabild** ergibt ein
 | erreichte Reglerfrequenz im Mittel | 27 Hz | 28 Hz |
 | ausgelassene Bilder | 10 % | 9 % |
 
-Die Rechenzeit liegt knapp unter dem Bildabstand von 33 ms; dauert ein Bild länger, wird eines übersprungen. **Das reicht:** Zwischen zwei Befehlen bewegt sich die Kamera höchstens 1,9 mm und 0,6°, und mit λ·T ≈ 0,07 ist die Abtastung weiterhin viel schneller als die Regelung selbst.
+Die Rechenzeit liegt knapp unter dem Bildabstand von 33 ms; dauert ein Bild länger, wird eines übersprungen. Das reicht: Zwischen zwei Befehlen bewegt sich die Kamera höchstens 1,9 mm und 0,6°, und mit λ·T ≈ 0,07 ist die Abtastung weiterhin viel schneller als die Regelung selbst.
 
 Vergleich der Detektoren auf je einem Kamerabild pro Start (`ros2 run vs_common timing`, Median aus 30 Wiederholungen, CPU Ryzen 9 5900X, OpenCV ohne CUDA, Werte in `results/timing/`):
 
