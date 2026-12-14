@@ -26,12 +26,12 @@ bash run.sh demo ibvs 3 --novnc   # Windows / macOS: Anzeige unter http://localh
 
 Beim ersten Mal wird das Image gebaut (ca. 10 min). Rund 20 s nach dem Start beginnt die Bewegung. Es öffnen sich Gazebo (mit der Maus drehen und zoomen) und ein Fenster mit den Kamerabildern. Die Demo bleibt am Ende offen; eines der beiden Fenster schließen oder Strg+C beendet alles.
 
-| Befehl | Wirkung |
-|---|---|
-| `bash run.sh demo ibvs 3` | ein Durchlauf mit IBVS oder `pbvs` von Startkonfiguration 1–8 |
-| `bash run.sh demo both 6` | erst IBVS, dann PBVS vom selben Start, beide Bahnen übereinander |
-| `bash run.sh eval --headless` | Evaluierung: 8 Starts × 2 Regler × 8 Verstärkungen, ca. 45 min |
-| `bash run.sh robustness --headless` | Robustheitstests, ca. 6 min |
+| Befehl                                | Wirkung                                                           |
+| ------------------------------------- | ----------------------------------------------------------------- |
+| `bash run.sh demo ibvs 3`           | ein Durchlauf mit IBVS oder `pbvs` von Startkonfiguration 1–8  |
+| `bash run.sh demo both 6`           | erst IBVS, dann PBVS vom selben Start, beide Bahnen übereinander |
+| `bash run.sh eval --headless`       | Evaluierung: 8 Starts × 2 Regler × 8 Verstärkungen, ca. 45 min |
+| `bash run.sh robustness --headless` | Robustheitstests, ca. 6 min                                       |
 
 Optionen: `--headless` ohne Fenster, `--nvidia` für Linux mit NVIDIA-GPU, `--novnc` für die Anzeige im Browser (Rendering auf der CPU, daher langsamer). Eigene Ergebnisse landen in `data/`, unsere abgegebenen liegen in [`results/`](results/).
 
@@ -79,26 +79,26 @@ Das ist die gedämpfte Pseudoinverse: Nahe einer Singularität verhindert `λ_d`
 
 ### Sicherheit
 
-| Situation | Verhalten |
-|---|---|
-| Tafel nicht zuverlässig erkannt | sofort q̇ = 0; nach 1 s Abbruch (`STOPPED_LOST`) |
-| Gelenk näher als 0,1 rad an der Grenze und in Richtung Grenze | q̇ = 0, `STOPPED_SAFETY` |
-| Singularität (kleinster Singulärwert von J < 0,02) | q̇ = 0, `STOPPED_SAFETY` |
-| keine Kamerabilder seit 1 s, Strg+C | q̇ = 0 |
+| Situation                                                      | Verhalten                                           |
+| -------------------------------------------------------------- | --------------------------------------------------- |
+| Tafel nicht zuverlässig erkannt                               | sofort q̇ = 0; nach 1 s Abbruch (`STOPPED_LOST`) |
+| Gelenk näher als 0,1 rad an der Grenze und in Richtung Grenze | q̇ = 0, `STOPPED_SAFETY`                         |
+| Singularität (kleinster Singulärwert von J < 0,02)           | q̇ = 0, `STOPPED_SAFETY`                         |
+| keine Kamerabilder seit 1 s, Strg+C                            | q̇ = 0                                             |
 
 **Warum anhalten statt weiterfahren oder suchen?** Ohne Erkennung gibt es keine Information, welche Richtung richtig wäre. Jede Bewegung wäre blind. Stehenbleiben ist sicher, und bei kurzen Aussetzern regelt der Roboter danach weiter.
 
 ### Parameter
 
-| Parameter | Wert | Begründung |
-|---|---|---|
-| `gain` λ | 2 1/s | in 2–11 s im Ziel, höheres λ bringt kaum noch Zeit (siehe [Wahl von λ](#wahl-von-λ)) |
-| `max_linear_speed` / `max_angular_speed` | 0,05 m/s / 0,3 rad/s | ruhige Bewegung, Tafel bleibt im Bild |
-| `max_joint_speed` | 0,5 rad/s | weit unter den Grenzen des UR5e |
-| `joint_limit_margin` / `sigma_min_stop` | 0,1 rad / 0,02 | Sicherheitsabstand |
-| `lost_timeout` | 1 s | überbrückt kurze Aussetzer, hält sonst dauerhaft an |
-| PBVS `tol_translation` / `tol_rotation_deg` | 2 mm / 0,5° | gemittelt über `settle_frames` = 10 Bilder |
-| IBVS `tol_image_px` | 2 px | gemittelt über 10 Bilder |
+| Parameter                                       | Wert                 | Begründung                                                                              |
+| ----------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------- |
+| `gain` λ                                     | 2 1/s                | in 2–11 s im Ziel, höheres λ bringt kaum noch Zeit (siehe [Wahl von λ](#wahl-von-λ)) |
+| `max_linear_speed` / `max_angular_speed`    | 0,05 m/s / 0,3 rad/s | ruhige Bewegung, Tafel bleibt im Bild                                                    |
+| `max_joint_speed`                             | 0,5 rad/s            | weit unter den Grenzen des UR5e                                                          |
+| `joint_limit_margin` / `sigma_min_stop`     | 0,1 rad / 0,02       | Sicherheitsabstand                                                                       |
+| `lost_timeout`                                | 1 s                  | überbrückt kurze Aussetzer, hält sonst dauerhaft an                                   |
+| PBVS `tol_translation` / `tol_rotation_deg` | 2 mm / 0,5°         | gemittelt über `settle_frames` = 10 Bilder                                            |
+| IBVS `tol_image_px`                           | 2 px                 | gemittelt über 10 Bilder                                                                |
 
 Alle Grenzen wirken mit einem gemeinsamen Faktor auf den ganzen Vektor, die Richtung bleibt erhalten.
 
@@ -112,16 +112,16 @@ Alle Grenzen wirken mit einem gemeinsamen Faktor auf den ganzen Vektor, die Rich
 
 Mittelwerte über die erfolgreichen Durchläufe (`results/summary_by_gain.csv`). IBVS erreicht bei jedem λ 7/8, PBVS 8/8.
 
-| λ [1/s] | IBVS t [s] | IBVS e_t [mm] | IBVS e_r [°] | PBVS t [s] | PBVS e_t [mm] | PBVS e_r [°] |
-|---|---|---|---|---|---|---|
-| 0,1 | 36,0 | 2,84 | 0,56 | 43,8 | 1,31 | 0,38 |
-| 0,3 | 12,2 | 2,72 | 0,53 | 15,0 | 1,26 | 0,37 |
-| 0,6 | 6,6 | 2,53 | 0,49 | 8,2 | 1,17 | 0,34 |
-| 1 | 4,7 | 2,30 | 0,44 | 5,8 | 1,11 | 0,32 |
+| λ [1/s]    | IBVS t [s]    | IBVS e_t [mm]  | IBVS e_r [°]  | PBVS t [s]    | PBVS e_t [mm]  | PBVS e_r [°]  |
+| ----------- | ------------- | -------------- | -------------- | ------------- | -------------- | -------------- |
+| 0,1         | 36,0          | 2,84           | 0,56           | 43,8          | 1,31           | 0,38           |
+| 0,3         | 12,2          | 2,72           | 0,53           | 15,0          | 1,26           | 0,37           |
+| 0,6         | 6,6           | 2,53           | 0,49           | 8,2           | 1,17           | 0,34           |
+| 1           | 4,7           | 2,30           | 0,44           | 5,8           | 1,11           | 0,32           |
 | **2** | **3,5** | **1,93** | **0,37** | **4,3** | **0,90** | **0,25** |
-| 5 | 3,1 | 0,57 | 0,11 | 3,8 | 0,33 | 0,07 |
-| 10 | 3,1 | 0,62 | 0,12 | 3,7 | 0,39 | 0,07 |
-| 20 | 3,1 | 1,08 | 0,18 | 3,8 | 0,86 | 0,18 |
+| 5           | 3,1           | 0,57           | 0,11           | 3,8           | 0,33           | 0,07           |
+| 10          | 3,1           | 0,62           | 0,12           | 3,7           | 0,39           | 0,07           |
+| 20          | 3,1           | 1,08           | 0,18           | 3,8           | 0,86           | 0,18           |
 
 ![Vergleich pro Startkonfiguration](results/plots/vergleich_starts_gain2.00.png)
 
@@ -145,11 +145,11 @@ Beide Regler wurden mit denselben acht Werten gefahren. Der Bereich endet dort, 
 
 ![Einfluss der Verstärkung](results/plots/vergleich_verstaerkung.png)
 
-| Bereich | Beobachtung (IBVS und PBVS) |
-|---|---|
-| λ = 0,1 | stabil, aber 36–44 s pro Durchlauf |
-| λ ≤ 1 | Fehler fällt exponentiell, die Zeit sinkt etwa mit 1/λ |
-| λ = 2–5 | die Geschwindigkeitsgrenzen bremsen den Anfang, ab 5 bleibt die Zeit bei 3–4 s |
+| Bereich     | Beobachtung (IBVS und PBVS)                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------- |
+| λ = 0,1    | stabil, aber 36–44 s pro Durchlauf                                                                            |
+| λ ≤ 1     | Fehler fällt exponentiell, die Zeit sinkt etwa mit 1/λ                                                       |
+| λ = 2–5   | die Geschwindigkeitsgrenzen bremsen den Anfang, ab 5 bleibt die Zeit bei 3–4 s                                |
 | λ = 10–20 | nicht schneller, Endfehler steigt wieder, PBVS fährt bei λ = 20 keine saubere Gerade mehr (Bahn/Gerade 1,06) |
 
 Die maximale Gelenkbeschleunigung wächst dabei ständig: von etwa 0,1 rad/s² (λ = 0,3) über 0,4 (λ = 1) und 1,1 (λ = 5) auf über 4 rad/s² (λ = 20).
@@ -162,21 +162,21 @@ Die maximale Gelenkbeschleunigung wächst dabei ständig: von etwa 0,1 rad/s² (
 
 Der Regler hat keinen eigenen Takt: **Jedes verarbeitete Kamerabild** ergibt einen Geschwindigkeitsbefehl. Schneller zu regeln wäre sinnlos, weil neue Information nur mit den Bildern kommt (30 Hz). Der `forward_velocity_controller` läuft mit 500 Hz und hält den letzten Befehl bis zum nächsten.
 
-| Im Regelkreis (alle Läufe der Evaluierung) | IBVS | PBVS |
-|---|---|---|
-| Rechenzeit pro Bild, Median / 95 % | 30 / 35 ms | 31 / 38 ms |
-| erreichte Reglerfrequenz im Mittel | 27 Hz | 28 Hz |
-| ausgelassene Bilder | 10 % | 9 % |
+| Im Regelkreis (alle Läufe der Evaluierung) | IBVS       | PBVS       |
+| ------------------------------------------- | ---------- | ---------- |
+| Rechenzeit pro Bild, Median / 95 %          | 30 / 35 ms | 31 / 38 ms |
+| erreichte Reglerfrequenz im Mittel          | 27 Hz      | 28 Hz      |
+| ausgelassene Bilder                         | 10 %       | 9 %        |
 
 Die Rechenzeit liegt knapp unter dem Bildabstand von 33 ms; dauert ein Bild länger, wird eines übersprungen. Das reicht: Zwischen zwei Befehlen bewegt sich die Kamera höchstens 1,9 mm und 0,6°, und mit λ·T ≈ 0,07 ist die Abtastung weiterhin viel schneller als die Regelung selbst.
 
 Vergleich der Detektoren auf je einem Kamerabild pro Start (`ros2 run vs_common timing`, Median aus 30 Wiederholungen, CPU Ryzen 9 5900X, OpenCV ohne CUDA, Werte in `results/timing/`):
 
-| Detektor | Merkmale + Matching + Pose | Inlier | brauchbare Bilder | Posenfehler |
-|---|---|---|---|---|
-| SIFT | 35 + 0,3 + 1,0 = **36 ms** | 156 | 8/8 | **2,2 mm** |
-| AKAZE | 24 + 0,2 + 1,5 = 26 ms | 107 | 8/8 | 3,8 mm |
-| ORB | 3 + 1,2 + 1,7 = 6 ms | 329 | 6/8 | 3,5 mm |
+| Detektor | Merkmale + Matching + Pose       | Inlier | brauchbare Bilder | Posenfehler      |
+| -------- | -------------------------------- | ------ | ----------------- | ---------------- |
+| SIFT     | 35 + 0,3 + 1,0 = **36 ms** | 156    | 8/8               | **2,2 mm** |
+| AKAZE    | 24 + 0,2 + 1,5 = 26 ms           | 107    | 8/8               | 3,8 mm           |
+| ORB      | 3 + 1,2 + 1,7 = 6 ms             | 329    | 6/8               | 3,5 mm           |
 
 ![Rechenzeit](results/timing/timing.png)
 
@@ -186,13 +186,13 @@ Vergleich der Detektoren auf je einem Kamerabild pro Start (`ros2 run vs_common 
 
 Der Node `disturb` verändert das Kamerabild, die Regler bleiben unverändert. Start S3, λ = 2, ein Durchlauf pro Bedingung und Regler (`results/robustness/robustness.csv`).
 
-| Störung | PBVS | IBVS |
-|---|---|---|
-| Helligkeit 150 % und 50 %, Schattenverlauf bis 20 %, Rauschen σ = 20 | erreicht | erreicht |
-| 25 % und 50 % der Tafelbreite verdeckt | erreicht | erreicht |
-| Bild 0,5 s schwarz (1 s nach Regelbeginn) | angehalten, danach erreicht | angehalten, danach erreicht |
-| Start in 60 cm und 70 cm Abstand | erreicht | erreicht |
-| Helligkeit 15 %, 75 % verdeckt, Bild dauerhaft schwarz | `STOPPED_LOST` | `STOPPED_LOST` |
+| Störung                                                              | PBVS                        | IBVS                        |
+| --------------------------------------------------------------------- | --------------------------- | --------------------------- |
+| Helligkeit 150 % und 50 %, Schattenverlauf bis 20 %, Rauschen σ = 20 | erreicht                    | erreicht                    |
+| 25 % und 50 % der Tafelbreite verdeckt                                | erreicht                    | erreicht                    |
+| Bild 0,5 s schwarz (1 s nach Regelbeginn)                             | angehalten, danach erreicht | angehalten, danach erreicht |
+| Start in 60 cm und 70 cm Abstand                                      | erreicht                    | erreicht                    |
+| Helligkeit 15 %, 75 % verdeckt, Bild dauerhaft schwarz                | `STOPPED_LOST`            | `STOPPED_LOST`            |
 
 ![Robustheit](results/robustness/robustness.png)
 
@@ -236,7 +236,7 @@ Die Simulationsumgebung der FH ist unverändert, mit einer Ausnahme: Im `Dockerf
 
 ## Quellen und Hilfsmittel
 
-- Eigene Hausübungen HÜ 2 (Pose Estimation) und HÜ 3 (IBVS) dieser Lehrveranstaltung (GitHub `Raini20/MVSR`), für die Simulation angepasst
+- Eigene Hausübungen HÜ 2 (Pose Estimation) und HÜ 3 (IBVS) dieser Lehrveranstaltung, für die Simulation angepasst
 - Simulationsumgebung der FH: `TW-Robotics/MVSR`, `Lab/VisualServoing`
 - Vorlesungsfolien und Colab-Notebook dieser Lehrveranstaltung (PBVS-Regelgesetz)
 - F. Chaumette, S. Hutchinson: Visual Servo Control, Part I und II, IEEE Robotics & Automation Magazine, 2006/2007
